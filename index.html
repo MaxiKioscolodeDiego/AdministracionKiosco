@@ -896,7 +896,9 @@ function limpiarFormulario(idForm) {
 async function guardarFormulario(evento) {
   evento.preventDefault();
   const form = evento.target;
-  const def = FORMULARIOS[form.id];
+  // Ojo: no usar form.id, porque el formulario tiene un campo llamado "id" y el navegador devuelve ese campo
+  const idForm = form.getAttribute('id');
+  const def = FORMULARIOS[idForm];
   const boton = form.querySelector('button[type=submit]');
   let registro = leerFormulario(form);
   if (def.preparar) {
@@ -916,7 +918,7 @@ async function guardarFormulario(evento) {
       datos[def.tipo].push(creado);
       mostrarAviso('Guardado en la planilla');
     }
-    limpiarFormulario(form.id);
+    limpiarFormulario(idForm);
     dibujarTodo();
   } catch (e) {
     mostrarAviso('No se pudo guardar: ' + e.message, true);
