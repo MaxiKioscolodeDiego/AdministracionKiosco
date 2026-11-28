@@ -264,6 +264,9 @@
   .medio { border: 2px solid var(--borde); background: #fff; border-radius: 12px; padding: 14px; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; color: var(--texto); }
   .medio.elegido { border-color: var(--amarillo); background: var(--amarillo-claro); }
   .boton.grande { width: 100%; padding: 13px; font-size: 17px; }
+  .pago-mixto { background: var(--amarillo-claro); border: 1px solid #f6dc8f; border-radius: 10px; padding: 12px 14px; margin: -4px 0 14px; }
+  .medio-mixto { font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .pago-mixto .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
   .error-venta { background: var(--rojo-claro); color: var(--rojo); border-radius: 10px; padding: 12px; margin: 0 0 12px; font-size: 14px; }
 
   /* Gráficos */
@@ -400,6 +403,14 @@
       <div class="medios">
         <button type="button" class="medio" data-medio-admin="Efectivo">💵 Efectivo</button>
         <button type="button" class="medio" data-medio-admin="Mercado Pago">📱 Mercado Pago</button>
+      </div>
+      <div class="pago-mixto oculto" id="pagoMixto">
+        <p class="nota" style="margin:0 0 8px">Pagó con los dos: cargá uno de los montos y el otro se completa solo.</p>
+        <div class="campos">
+          <label>💵 En efectivo <input type="number" id="mixtoEfectivo" min="0" step="0.01" inputmode="decimal"></label>
+          <label>📱 Por Mercado Pago <input type="number" id="mixtoMercadoPago" min="0" step="0.01" inputmode="decimal"></label>
+        </div>
+        <p class="nota" id="notaMixto" style="margin:8px 0 0"></p>
       </div>
       <div id="errorVentaAdmin" class="error-venta oculto"></div>
       <button class="boton grande" id="botonRegistrarVentaAdmin" disabled>Registrar venta</button>
@@ -831,7 +842,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v8';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+const VERSION_APP = '28/11 · v9';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
 // LOGO: pegá entre las comillas la dirección de la imagen (ej: 'https://i.imgur.com/abc123.png'
 // o, si subís la imagen al mismo repo de GitHub, solo su nombre: 'logo.png'). Vacío = 🏪
 const LOGO_URL = 'https://lh3.googleusercontent.com/d/13H2ZymQOD70VP_tugRwiwQX-tWbB591d';
@@ -1562,14 +1573,20 @@ function dibujarResumen() {
    VENTAS REGISTRADAS EN CAJA
    ══════════════════════════════════════════════════════════════ */
 // Mismo criterio que el servidor: efectivo y MP sin puchos, y puchos aparte
+// Cuánto de una línea fue efectivo y cuánto MP (las ventas viejas no tienen los montos)
+function partesDePago(v) {
+  const monto = num(v.subtotal), ef = num(v.montoEfectivo), mp = num(v.montoMercadoPago);
+  if (v.medio === 'Mixto' || ef || mp) return { efectivo: ef, mercadoPago: mp };
+  return v.medio === 'Efectivo' ? { efectivo: monto, mercadoPago: 0 } : { efectivo: 0, mercadoPago: monto };
+}
+
 function totalizarVentas(lineas) {
   const t = { efectivo: 0, mercadoPago: 0, puchosEfectivo: 0, puchosMercadoPago: 0, total: 0, tickets: new Set() };
   lineas.forEach(v => {
     const monto = num(v.subtotal);
-    const esPucho = v.categoria === 'PUCHOS';
-    const enEfectivo = v.medio === 'Efectivo';
-    if (esPucho) enEfectivo ? t.puchosEfectivo += monto : t.puchosMercadoPago += monto;
-    else enEfectivo ? t.efectivo += monto : t.mercadoPago += monto;
+    const partes = partesDePago(v);
+    if (v.categoria === 'PUCHOS') { t.puchosEfectivo += partes.efectivo; t.puchosMercadoPago += partes.mercadoPago; }
+    else { t.efectivo += partes.efectivo; t.mercadoPago += partes.mercadoPago; }
     t.total += monto;
     t.tickets.add(v.ticket);
   });
@@ -1585,12 +1602,18 @@ function etiquetaCategoria(cat) {
 function agruparTickets(lineas) {
   const mapa = new Map();
   lineas.forEach(v => {
-    if (!mapa.has(v.ticket)) mapa.set(v.ticket, { ticket: v.ticket, fecha: v.fecha, hora: v.hora, vendedor: v.vendedor, rol: v.rol, medio: v.medio, cierre: v.cierre, registrado: v.registrado, items: [], monto: 0 });
+    if (!mapa.has(v.ticket)) mapa.set(v.ticket, { ticket: v.ticket, fecha: v.fecha, hora: v.hora, vendedor: v.vendedor, rol: v.rol, medio: v.medio, cierre: v.cierre, registrado: v.registrado, items: [], monto: 0, efectivo: 0, mercadoPago: 0 });
     const t = mapa.get(v.ticket);
     t.items.push(v);
     t.monto += num(v.subtotal);
+    const partes = partesDePago(v);
+    t.efectivo += partes.efectivo;
+    t.mercadoPago += partes.mercadoPago;
   });
-  return [...mapa.values()].sort((a, b) => String(b.registrado).localeCompare(String(a.registrado)));
+  // Más nuevas primero; si se registraron en el mismo minuto, manda el orden de la planilla
+  const tickets = [...mapa.values()];
+  tickets.forEach((t, i) => { t.orden = i; });
+  return tickets.sort((a, b) => String(b.registrado).localeCompare(String(a.registrado)) || b.orden - a.orden);
 }
 
 function dibujarFiltrosVentas() {
@@ -1631,7 +1654,7 @@ function dibujarVentas() {
       <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>
       <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>
       <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join('<br>')}</td>
-      <td>${escapar(tk.medio)}</td>
+      <td>${textoMedio(tk)}</td>
       <td class="num"><b>${pesos(tk.monto)}</b></td>
       <td class="botones"><button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>
     </tr>`).join('')}</tbody></table>`;
@@ -1670,8 +1693,25 @@ function dibujarRetiros() {
 /* ══════════════════════════════════════════════════════════════
    REGISTRAR VENTA DESDE ADMINISTRACIÓN (misma lógica que caja.html)
    ══════════════════════════════════════════════════════════════ */
-function nuevaVentaAdmin() { return { ticket: 'a-' + generarId(), items: [], medio: '' }; }
-let ventaAdmin = (() => { try { return JSON.parse(localStorage.getItem('kiosco_admin_venta')) || nuevaVentaAdmin(); } catch (e) { return nuevaVentaAdmin(); } })();
+function nuevaVentaAdmin() { return { ticket: 'a-' + generarId(), items: [], medios: [], efectivoMixto: '' }; }
+let ventaAdmin = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem('kiosco_admin_venta')) || nuevaVentaAdmin();
+    if (!Array.isArray(v.medios)) { v.medios = v.medio ? [v.medio] : []; v.efectivoMixto = ''; }   // venta guardada por una versión anterior
+    return v;
+  } catch (e) { return nuevaVentaAdmin(); }
+})();
+
+function montoVentaActual() { return redondear(ventaAdmin.items.reduce((t, i) => t + i.cantidad * i.precio, 0)); }
+// Medio con el que se registra: Efectivo, Mercado Pago o Mixto (los dos)
+function medioVentaActual() {
+  if (ventaAdmin.medios.length === 2) return 'Mixto';
+  return ventaAdmin.medios[0] || '';
+}
+function pagoMixtoValido() {
+  const ef = num(ventaAdmin.efectivoMixto);
+  return ventaAdmin.efectivoMixto !== '' && ef > 0 && ef < montoVentaActual();
+}
 let precioAutocompletadoAdmin = '';
 
 function guardarVentaAdmin() { try { localStorage.setItem('kiosco_admin_venta', JSON.stringify(ventaAdmin)); } catch (e) {} }
@@ -1759,8 +1799,43 @@ function dibujarVentaAdmin() {
     </div>`).join('');
   document.getElementById('montoVentaAdmin').classList.toggle('oculto', !ventaAdmin.items.length);
   document.getElementById('textoMontoVentaAdmin').textContent = pesos(monto);
-  document.querySelectorAll('[data-medio-admin]').forEach(b => b.classList.toggle('elegido', b.dataset.medioAdmin === ventaAdmin.medio));
-  document.getElementById('botonRegistrarVentaAdmin').disabled = !ventaAdmin.items.length || !ventaAdmin.medio;
+  document.querySelectorAll('[data-medio-admin]').forEach(b => b.classList.toggle('elegido', ventaAdmin.medios.includes(b.dataset.medioAdmin)));
+  dibujarPagoMixto();
+  const medio = medioVentaActual();
+  document.getElementById('botonRegistrarVentaAdmin').disabled = !ventaAdmin.items.length || !medio || (medio === 'Mixto' && !pagoMixtoValido());
+}
+
+// Pago con los dos medios: muestra los dos montos (el de MP siempre es total − efectivo)
+function dibujarPagoMixto() {
+  const mixto = medioVentaActual() === 'Mixto';
+  document.getElementById('pagoMixto').classList.toggle('oculto', !mixto);
+  if (!mixto) return;
+  const total = montoVentaActual();
+  const campoEf = document.getElementById('mixtoEfectivo');
+  const campoMp = document.getElementById('mixtoMercadoPago');
+  const enFoco = document.activeElement;
+  if (enFoco !== campoEf) campoEf.value = ventaAdmin.efectivoMixto;
+  if (enFoco !== campoMp) campoMp.value = ventaAdmin.efectivoMixto === '' ? '' : redondear(total - num(ventaAdmin.efectivoMixto));
+  const nota = document.getElementById('notaMixto');
+  if (ventaAdmin.efectivoMixto === '') nota.textContent = `Total de la venta: ${pesos(total)}.`;
+  else if (pagoMixtoValido()) nota.innerHTML = `✓ ${pesos(ventaAdmin.efectivoMixto)} en efectivo + ${pesos(total - num(ventaAdmin.efectivoMixto))} por Mercado Pago = ${pesos(total)}`;
+  else nota.innerHTML = `<span style="color:var(--rojo)">Los dos montos tienen que ser mayores a $0 y sumar ${pesos(total)}.</span>`;
+}
+
+function alEscribirMontoMixto(evento) {
+  const total = montoVentaActual();
+  const valor = evento.target.value;
+  if (valor === '') ventaAdmin.efectivoMixto = '';
+  else if (evento.target.id === 'mixtoEfectivo') ventaAdmin.efectivoMixto = redondear(num(valor));
+  else ventaAdmin.efectivoMixto = redondear(total - num(valor));
+  guardarVentaAdmin();
+  dibujarVentaAdmin();
+}
+
+// Texto del medio de pago en las listas (el mixto muestra cuánto fue por cada uno)
+function textoMedio(t) {
+  if (t.medio !== 'Mixto') return escapar(t.medio);
+  return `Mixto <span class="medio-mixto">(💵 ${pesos(t.efectivo)} + 📱 ${pesos(t.mercadoPago)})</span>`;
 }
 
 async function registrarVentaAdmin() {
@@ -1769,7 +1844,8 @@ async function registrarVentaAdmin() {
   boton.textContent = 'Registrando…';
   try {
     await llamarApi('registrarVenta', { datos: {
-      ticket: ventaAdmin.ticket, medio: ventaAdmin.medio,
+      ticket: ventaAdmin.ticket, medio: medioVentaActual(),
+      efectivo: medioVentaActual() === 'Mixto' ? num(ventaAdmin.efectivoMixto) : undefined,
       items: ventaAdmin.items.map(i => ({ producto: i.producto, cantidad: i.cantidad, precio: i.precio, categoria: i.categoria }))
     } });
     const nuevos = ventaAdmin.items.filter(i => i.nuevo);
@@ -1823,7 +1899,7 @@ function dibujarVentasHoy() {
     <thead><tr><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th></tr></thead>
     <tbody>${tickets.map(tk => `<tr><td>${escapar(tk.hora)}</td><td>${escapar(tk.vendedor)}</td>
       <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)}`).join(' · ')}</td>
-      <td>${escapar(tk.medio)}</td><td class="num"><b>${pesos(tk.monto)}</b></td></tr>`).join('')}</tbody></table>
+      <td>${textoMedio(tk)}</td><td class="num"><b>${pesos(tk.monto)}</b></td></tr>`).join('')}</tbody></table>
     <p class="nota">Se muestran las últimas 15. El detalle completo (y anular ventas) está en <b>Ventas</b>.</p>`
     : '<p class="vacio">Todavía no hay ventas hoy.</p>';
 }
@@ -1973,7 +2049,7 @@ async function cargarMisVentas() {
       <div class="venta-registrada">
         <div class="hora">${escapar(v.hora)}<br><small>${fechaLinda(v.fecha).slice(0, 5)}</small></div>
         <div><div class="productos">${v.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)}`).join(' · ')}</div>
-          <div class="medio-chico">${escapar(v.medio)}${sesion.rol === 'gerente' ? ' · ' + escapar(v.vendedor) : ''}</div></div>
+          <div class="medio-chico">${textoMedio(v)}${sesion.rol === 'gerente' ? ' · ' + escapar(v.vendedor) : ''}</div></div>
         <div class="monto">${pesos(v.monto)}</div>
       </div>`).join('') : '<p class="vacio">Todavía no hay ventas registradas.</p>';
   } catch (e) {
@@ -2526,11 +2602,17 @@ function iniciar() {
     guardarVentaAdmin();
     dibujarVentaAdmin();
   });
+  // Los botones de medio se prenden y apagan: se pueden elegir los dos (pago mixto)
   document.querySelectorAll('[data-medio-admin]').forEach(b => b.addEventListener('click', () => {
-    ventaAdmin.medio = b.dataset.medioAdmin;
+    const medio = b.dataset.medioAdmin;
+    ventaAdmin.medios = ventaAdmin.medios.includes(medio) ? ventaAdmin.medios.filter(m => m !== medio) : [...ventaAdmin.medios, medio];
+    if (ventaAdmin.medios.length < 2) ventaAdmin.efectivoMixto = '';
     guardarVentaAdmin();
     dibujarVentaAdmin();
+    if (ventaAdmin.medios.length === 2) document.getElementById('mixtoEfectivo').focus();
   }));
+  document.getElementById('mixtoEfectivo').addEventListener('input', alEscribirMontoMixto);
+  document.getElementById('mixtoMercadoPago').addEventListener('input', alEscribirMontoMixto);
   document.getElementById('botonRegistrarVentaAdmin').addEventListener('click', registrarVentaAdmin);
   dibujarVentaAdmin();
 
