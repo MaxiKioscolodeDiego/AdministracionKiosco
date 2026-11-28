@@ -218,6 +218,17 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; }
   .chip button { border: 0; background: none; color: var(--rojo); cursor: pointer; font-size: 14px; padding: 0 4px; }
   .indicador.puchos { border-color: #f6dc8f; border-top-color: var(--amarillo); background: var(--amarillo-claro); }
+  /* Ventas vs. pagos a proveedores */
+  .comparacion { border: 1px solid var(--borde); border-top: 3px solid var(--primario); border-radius: var(--radio); padding: 14px 16px; }
+  .comparacion.puchos { border-top-color: var(--amarillo); background: var(--amarillo-claro); }
+  .comparacion .titulo { font-weight: 800; font-size: 15px; margin-bottom: 10px; }
+  .comparacion .fila { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr auto; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .comparacion .barra { height: 12px; border-radius: 4px; background: #e9edf4; overflow: hidden; }
+  .comparacion .barra i { display: block; height: 100%; border-radius: 4px; }
+  .comparacion .valor { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .comparacion .pie { border-top: 1px solid var(--borde); margin-top: 10px; padding-top: 10px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+  .comparacion .pie b { font-size: 17px; font-variant-numeric: tabular-nums; }
+
   /* Registrar venta */
   .fila-producto { display: grid; grid-template-columns: 1fr 90px 140px auto; gap: 10px; align-items: end; }
   @media (max-width: 640px) { .fila-producto { grid-template-columns: 1fr 1fr; } .fila-producto .producto { grid-column: 1 / -1; } }
@@ -323,6 +334,11 @@
   <!-- ═════════════ RESUMEN ═════════════ -->
   <section class="vista" id="vista-resumen">
     <div class="indicadores" id="indicadoresResumen"></div>
+    <div class="tarjeta">
+      <h3>Ventas vs. pagos a proveedores del mes</h3>
+      <div class="grilla-2" id="comparacionProveedores"></div>
+      <p class="nota" id="notaSinCategoria"></p>
+    </div>
     <div class="grilla-2">
       <div class="tarjeta">
         <h3>Deudas a vencer o vencidas</h3>
@@ -621,6 +637,13 @@
                 <option value="Contado">Compra al contado</option>
               </select>
             </label>
+            <label>Categoría
+              <select name="categoria" required>
+                <option value="">Elegí…</option>
+                <option value="PUCHOS">🚬 PUCHOS</option>
+                <option value="VARIOS">VARIOS</option>
+              </select>
+            </label>
             <label>Monto <input type="number" name="monto" step="0.01" min="0.01" inputmode="decimal" required></label>
             <label>Medio de pago
               <select name="medio">
@@ -714,6 +737,13 @@
         <input type="hidden" name="id">
         <div class="campos">
           <label>Nombre <input type="text" name="nombre" required></label>
+          <label>Es proveedor de
+            <select name="categoria" required>
+              <option value="">Elegí…</option>
+              <option value="PUCHOS">🚬 PUCHOS</option>
+              <option value="VARIOS">VARIOS</option>
+            </select>
+          </label>
           <label>Rubro <input type="text" name="rubro" placeholder="Golosinas, bebidas, cigarrillos…"></label>
           <label>Teléfono / WhatsApp <input type="tel" name="telefono" placeholder="11 2345 6789"></label>
           <label>Días de visita <input type="text" name="diasVisita" placeholder="Ej: martes y viernes"></label>
@@ -874,7 +904,7 @@ function cargarEnFormulario(form, registro, titulo, textoTitulo) {
 const FORMULARIOS = {
   formCierre:    { tipo: 'cierres',     titulo: 'tituloCierre',    textoNuevo: 'Corregir cierre',      textoBoton: 'Guardar cambios',    porDefecto: valoresPorDefectoCierre, preparar: prepararCierre },
   formDeuda:     { tipo: 'deudas',      titulo: 'tituloDeuda',     textoNuevo: 'Registrar deuda',      textoBoton: 'Guardar deuda',     porDefecto: f => { f.elements.fecha.value = fechaLocal(); } },
-  formPago:      { tipo: 'pagos',       titulo: 'tituloPago',      textoNuevo: 'Registrar pago',       textoBoton: 'Guardar pago',      porDefecto: f => { f.elements.fecha.value = fechaLocal(); actualizarNotaSaldo(); } },
+  formPago:      { tipo: 'pagos',       titulo: 'tituloPago',      textoNuevo: 'Registrar pago',       textoBoton: 'Guardar pago',      porDefecto: f => { f.elements.fecha.value = fechaLocal(); delete f.elements.categoria.dataset.tocado; actualizarNotaSaldo(); } },
   formGasto:     { tipo: 'gastos',      titulo: 'tituloGasto',     textoNuevo: 'Registrar gasto',      textoBoton: 'Guardar gasto',     porDefecto: f => { f.elements.fecha.value = fechaLocal(); } },
   formProveedor: { tipo: 'proveedores', titulo: 'tituloProveedor', textoNuevo: 'Agregar proveedor',    textoBoton: 'Guardar proveedor', porDefecto: () => {} },
   formProducto:  { tipo: 'productos',   titulo: 'tituloProducto',  textoNuevo: 'Agregar producto',     textoBoton: 'Guardar producto',  porDefecto: () => {}, preparar: prepararProducto },
@@ -1255,14 +1285,33 @@ function dibujarMovimientosMes() {
   const pagadoMes = sumar(datos.pagos.filter(p => delMes(p.fecha)));
   const deudaMes = sumar(datos.deudas.filter(d => delMes(d.fecha)));
   contenedor.innerHTML = `<table>
-    <thead><tr><th>Fecha</th><th>Proveedor</th><th>Tipo</th><th>Medio</th><th>Comprobante</th><th class="num">Monto</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Proveedor</th><th>Tipo</th><th>Categoría</th><th>Medio</th><th>Comprobante</th><th class="num">Monto</th><th></th></tr></thead>
     <tbody>${lista.map(m => `<tr>
       <td>${fechaLinda(m.fecha)}</td><td>${escapar(m.proveedor)}</td><td>${m.etiqueta}</td>
+      <td>${m.clase === 'pagos' ? (m.categoria ? etiquetaCategoria(m.categoria) : '<span class="etiqueta-estado e-vencida">Sin categoría</span>') : (categoriaDeProveedor(m.proveedor) ? etiquetaCategoria(categoriaDeProveedor(m.proveedor)) : '—')}</td>
       <td>${escapar(m.medio)}</td><td>${escapar(m.comprobante) || '—'}</td><td class="num">${pesos(m.monto)}</td>
       ${botonesFila(m.clase, m.id)}</tr>`).join('')}
-      <tr class="total"><td colspan="5">Pagado en el mes</td><td class="num">${pesos(pagadoMes)}</td><td></td></tr>
-      <tr class="total"><td colspan="5">Deuda nueva en el mes</td><td class="num">${pesos(deudaMes)}</td><td></td></tr>
+      <tr class="total"><td colspan="6">Pagado en el mes</td><td class="num">${pesos(pagadoMes)}</td><td></td></tr>
+      <tr class="total"><td colspan="6">Deuda nueva en el mes</td><td class="num">${pesos(deudaMes)}</td><td></td></tr>
     </tbody></table>`;
+}
+
+// Al elegir el proveedor de un pago, se propone su categoría (agenda o pagos anteriores).
+// Si la persona ya la cambió a mano, no se pisa.
+function categoriaDeProveedor(nombre) {
+  const clave = claveProveedor(nombre);
+  if (!clave) return '';
+  const enAgenda = datos.proveedores.find(p => claveProveedor(p.nombre) === clave && p.categoria);
+  if (enAgenda) return enAgenda.categoria;
+  const pagoAnterior = [...datos.pagos].sort(ordenarPorFecha).reverse().find(p => claveProveedor(p.proveedor) === clave && p.categoria);
+  return pagoAnterior ? pagoAnterior.categoria : '';
+}
+
+function sugerirCategoriaPago() {
+  const f = document.getElementById('formPago').elements;
+  if (f.categoria.dataset.tocado) return;
+  const sugerida = categoriaDeProveedor(f.proveedor.value);
+  if (sugerida) f.categoria.value = sugerida;
 }
 
 // Muestra cuánto se le debe al proveedor mientras se carga un pago
@@ -1284,6 +1333,7 @@ function prepararPago(nombre) {
   const cuenta = estadoCuenta(nombre);
   f.elements.proveedor.value = nombre;
   f.elements.tipo.value = 'A cuenta';
+  sugerirCategoriaPago();
   f.elements.monto.value = Math.max(cuenta.saldo, 0);
   actualizarNotaSaldo();
   f.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1322,12 +1372,12 @@ function dibujarAgenda() {
   const contenedor = document.getElementById('tablaProveedores');
   if (!lista.length) { contenedor.innerHTML = '<p class="vacio">Agregá tus proveedores para tenerlos a mano (también aparecen como sugerencia al cargar deudas y pagos).</p>'; return; }
   contenedor.innerHTML = `<table>
-    <thead><tr><th>Nombre</th><th>Rubro</th><th>Contacto</th><th>Visita</th><th class="num">Saldo</th><th>Notas</th><th></th></tr></thead>
+    <thead><tr><th>Nombre</th><th>Categoría</th><th>Rubro</th><th>Contacto</th><th>Visita</th><th class="num">Saldo</th><th>Notas</th><th></th></tr></thead>
     <tbody>${lista.map(p => {
       const saldo = estadoCuenta(p.nombre).saldo;
       const wa = enlaceWhatsapp(p.telefono);
       return `<tr>
-        <td><b>${escapar(p.nombre)}</b></td><td>${escapar(p.rubro)}</td>
+        <td><b>${escapar(p.nombre)}</b></td><td>${p.categoria ? etiquetaCategoria(p.categoria) : '—'}</td><td>${escapar(p.rubro)}</td>
         <td>${p.telefono ? `${escapar(p.telefono)}<br><a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : '—'}</td>
         <td>${escapar(p.diasVisita) || '—'}</td>
         <td class="num ${saldo > 0 ? 'negativo' : ''}">${saldo ? pesos(saldo) : '—'}</td>
@@ -1338,6 +1388,34 @@ function dibujarAgenda() {
 /* ══════════════════════════════════════════════════════════════
    RESUMEN
    ══════════════════════════════════════════════════════════════ */
+// PUCHOS: ventas de puchos vs. pagos a proveedores de puchos
+// VARIOS: ventas en efectivo + Mercado Pago (sin puchos) vs. pagos a proveedores de varios
+function dibujarComparacionProveedores(t) {
+  const pagosMes = datos.pagos.filter(p => delMes(p.fecha));
+  const bloques = [
+    { clase: 'puchos', titulo: '🚬 PUCHOS', textoVentas: 'Ventas de puchos', ventas: t.puchosEfectivo + t.puchosMercadoPago,
+      textoPagos: 'Pagos a proveedores de puchos', pagos: sumar(pagosMes.filter(p => p.categoria === 'PUCHOS')) },
+    { clase: '', titulo: '🛒 VARIOS', textoVentas: 'Ventas efectivo + Mercado Pago', ventas: t.efectivo + t.mercadoPago,
+      textoPagos: 'Pagos a proveedores de varios', pagos: sumar(pagosMes.filter(p => p.categoria === 'VARIOS')) }
+  ];
+  document.getElementById('comparacionProveedores').innerHTML = bloques.map(b => {
+    const maximo = Math.max(b.ventas, b.pagos, 1);
+    const diferencia = b.ventas - b.pagos;
+    const porcentaje = b.ventas ? (b.pagos / b.ventas * 100).toFixed(1).replace('.', ',') + '% de lo vendido' : '—';
+    return `<div class="comparacion ${b.clase}">
+      <div class="titulo">${b.titulo}</div>
+      <div class="fila"><span>${b.textoVentas}</span><div class="barra"><i style="width:${(b.ventas / maximo * 100).toFixed(1)}%;background:#2a78d6"></i></div><span class="valor">${pesos(b.ventas)}</span></div>
+      <div class="fila"><span>${b.textoPagos}</span><div class="barra"><i style="width:${(b.pagos / maximo * 100).toFixed(1)}%;background:#eb6834"></i></div><span class="valor">${pesos(b.pagos)}</span></div>
+      <div class="pie"><span>Ventas − pagos: <b class="${diferencia < 0 ? 'negativo' : 'positivo'}">${diferencia > 0 ? '+' : ''}${pesos(diferencia)}</b></span>
+        <span style="color:var(--suave)">Pagos: ${porcentaje}</span></div>
+    </div>`;
+  }).join('');
+  const sinCategoria = pagosMes.filter(p => p.categoria !== 'PUCHOS' && p.categoria !== 'VARIOS');
+  document.getElementById('notaSinCategoria').innerHTML = sinCategoria.length
+    ? `⚠️ Hay ${sinCategoria.length} pago(s) del mes sin categoría por ${pesos(sumar(sinCategoria))} que no entran en esta comparación. Editalos en <b>Proveedores y deudas</b> para ponerles PUCHOS o VARIOS.`
+    : '';
+}
+
 function dibujarResumen() {
   const cierresMes = datos.cierres.filter(c => delMes(c.fecha));
   // Las ventas salen de lo registrado en caja; si en el mes no hay, de los cierres cargados a mano
@@ -1346,6 +1424,7 @@ function dibujarResumen() {
     puchosEfectivo: sumar(cierresMes, 'ventasPuchosEfectivo'), puchosMercadoPago: sumar(cierresMes, 'ventasPuchosMercadoPago')
   };
   const totalVentasMes = t.efectivo + t.mercadoPago + t.puchosEfectivo + t.puchosMercadoPago;
+  dibujarComparacionProveedores(t);
   const sinRevisar = datos.cierres.filter(c => c.estado === 'Sin revisar').length;
   const diferenciasMes = sumar(cierresMes, 'diferencia');
   const pagadoMes = sumar(datos.pagos.filter(p => delMes(p.fecha)));
@@ -2243,6 +2322,8 @@ function iniciar() {
   document.getElementById('botonTraerPagos').addEventListener('click', traerPagosDeCaja);
   const formPago = document.getElementById('formPago');
   formPago.elements.proveedor.addEventListener('input', actualizarNotaSaldo);
+  formPago.elements.proveedor.addEventListener('input', sugerirCategoriaPago);
+  formPago.elements.categoria.addEventListener('change', () => { formPago.elements.categoria.dataset.tocado = '1'; });
   formPago.elements.tipo.addEventListener('change', actualizarNotaSaldo);
   document.getElementById('selectCuenta').addEventListener('change', dibujarCuentaCorriente);
 
