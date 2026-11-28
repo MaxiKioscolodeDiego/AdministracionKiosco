@@ -218,6 +218,18 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; }
   .chip button { border: 0; background: none; color: var(--rojo); cursor: pointer; font-size: 14px; padding: 0 4px; }
   .indicador.puchos { border-color: #f6dc8f; border-top-color: var(--amarillo); background: var(--amarillo-claro); }
+  /* Tablas de cierres: anchas, se deslizan de costado */
+  #tablaSinRevisar table, #tablaCierres table { min-width: 1280px; }
+  td.detalle-cierre { min-width: 230px; font-size: 13px; }
+  .campos.contar { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+
+  /* Caja inicial en el cierre */
+  .caja-inicial { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--primario-claro); border: 1px solid #c9d8ff; border-left: 5px solid var(--primario); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+  .caja-inicial span { display: block; font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .03em; }
+  .caja-inicial strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+  .caja-inicial .nota { margin: 0; }
+
   /* Ventas vs. pagos a proveedores */
   .comparacion { border: 1px solid var(--borde); border-top: 3px solid var(--primario); border-radius: var(--radio); padding: 14px 16px; }
   .comparacion.puchos { border-top-color: var(--amarillo); background: var(--amarillo-claro); }
@@ -523,23 +535,34 @@
     <div class="tarjeta" data-roles="admin gerente">
       <h2>Cerrar la caja</h2>
       <form id="formCierreAuto" autocomplete="off">
+        <div class="caja-inicial" id="cajaInicialInfo">
+          <div><span>Caja inicial</span><strong id="textoCajaInicial">$ 0</strong></div>
+          <p class="nota" id="notaCajaInicial">Lo que se separó en el último cierre.</p>
+        </div>
+        <label id="campoCajaInicial" class="oculto" style="margin-bottom:12px">Caja inicial (es el primer cierre: cargala a mano)
+          <input name="fondoInicial" type="number" min="0" step="0.01" inputmode="decimal">
+        </label>
         <div class="campos">
           <label>Turno
             <select name="turno"><option>Mañana</option><option>Tarde</option><option>Noche</option><option>Día completo</option></select>
           </label>
-          <label>Fondo inicial (cambio) <input name="fondoInicial" type="number" min="0" step="0.01" inputmode="decimal"></label>
           <label>Pagos hechos con la caja <input name="pagosDesdeCaja" type="number" min="0" step="0.01" inputmode="decimal"></label>
           <label>¿Qué se pagó? <input name="detallePagosCaja" placeholder="Ej: Coca $15.000, sodero $4.000"></label>
           <label>Retiros (al dueño, depósitos) <input name="retiros" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>Efectivo contado <input name="efectivoContado" type="number" min="0" step="0.01" inputmode="decimal" required></label>
-          <label>Cambio que queda para el próximo turno <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal"></label>
+        </div>
+        <h3 style="margin:18px 0 4px">Contar la caja</h3>
+        <p class="nota" style="margin:0 0 10px">Primero separá el monto que queda como caja inicial del próximo turno. Después contá todo el resto.</p>
+        <div class="campos contar">
+          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+          <label>② Efectivo contado (el resto, sin lo separado) <input name="efectivoResto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2"></textarea></label>
         </div>
         <div class="calculo">
           <div><span>Efectivo que debería haber</span><strong id="calcEsperadoAuto">$ 0</strong></div>
+          <div><span>Contado total (① + ②)</span><strong id="calcContadoAuto">—</strong></div>
           <div><span>Diferencia</span><strong id="calcDiferenciaAuto">—</strong></div>
         </div>
-        <p class="nota">Las ventas se toman solas de lo registrado. Efectivo esperado = fondo + efectivo + puchos en efectivo − pagos − retiros.</p>
+        <p class="nota">Las ventas se toman solas de lo registrado. Efectivo que debería haber = caja inicial + efectivo + puchos en efectivo − pagos − retiros.</p>
         <div id="errorCierreAuto" class="error-caja oculto"></div>
         <div class="acciones"><button class="boton grande" type="submit">Enviar cierre de caja</button></div>
       </form>
@@ -556,7 +579,7 @@
             </select>
           </label>
           <label>Responsable <input type="text" name="responsable" placeholder="Quién cierra"></label>
-          <label>Fondo inicial (cambio) <input type="number" name="fondoInicial" step="0.01" min="0" inputmode="decimal"></label>
+          <label>Caja inicial <input type="number" name="fondoInicial" step="0.01" min="0" inputmode="decimal"></label>
         </div>
         <h3 style="margin-top:16px">Ventas del turno</h3>
         <div class="campos">
@@ -574,8 +597,9 @@
           </label>
           <label>¿Qué se pagó con la caja? <input type="text" name="detallePagosCaja" placeholder="Ej: Coca $15.000, sodero $4.000"></label>
           <label>Retiros (dueño, depósitos) <input type="number" name="retiros" step="0.01" min="0" inputmode="decimal"></label>
-          <label>Efectivo contado <input type="number" name="efectivoContado" step="0.01" min="0" inputmode="decimal" required></label>
-          <label>Fondo que queda para el próximo turno <input type="number" name="fondoSiguiente" step="0.01" min="0" inputmode="decimal"></label>
+          <label>① Monto separado (caja inicial del próximo) <input type="number" name="fondoSiguiente" step="0.01" min="0" inputmode="decimal"></label>
+          <label>② Efectivo contado sin lo separado <input type="number" name="efectivoResto" step="0.01" min="0" inputmode="decimal"></label>
+          <input type="hidden" name="efectivoContado">
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2" placeholder="Faltante explicado, billete falso, etc."></textarea></label>
         </div>
         <div class="calculo">
@@ -1006,6 +1030,10 @@ function valoresPorDefectoCierre(form = document.getElementById('formCierre')) {
   calcularCierre();
 }
 
+// Totales sin discriminar varios y puchos
+function totalEfectivo(c) { return num(c.ventasEfectivo) + num(c.ventasPuchosEfectivo); }
+function totalMercadoPago(c) { return num(c.ventasMercadoPago) + num(c.ventasPuchosMercadoPago); }
+
 // El negocio cobra solo en efectivo o Mercado Pago; los puchos se llevan aparte
 function totalVendido(cierre) {
   return num(cierre.ventasEfectivo) + num(cierre.ventasMercadoPago) + num(cierre.ventasPuchosEfectivo) + num(cierre.ventasPuchosMercadoPago);
@@ -1024,17 +1052,20 @@ function calcularCierre() {
   document.getElementById('calcEsperado').textContent = pesos(esperado);
 
   const celda = document.getElementById('calcDiferencia');
-  if (f.efectivoContado.value === '') {
+  // Cierres viejos (sin "resto"): se deduce del total contado
+  if (f.efectivoResto.value === '' && f.efectivoContado.value !== '') f.efectivoResto.value = redondear(v('efectivoContado') - v('fondoSiguiente'));
+  if (f.efectivoResto.value === '') {
     celda.textContent = '—';
     celda.className = '';
   } else {
-    const diferencia = redondear(v('efectivoContado') - esperado);
+    const diferencia = redondear(v('fondoSiguiente') + v('efectivoResto') - esperado);
     celda.textContent = (diferencia > 0 ? '+' : '') + pesos(diferencia) + (diferencia === 0 ? ' ✓' : diferencia > 0 ? ' (sobra)' : ' (falta)');
     celda.className = diferencia < 0 ? 'negativo' : 'positivo';
   }
 }
 
 function prepararCierre(registro) {
+  registro.efectivoContado = redondear(registro.fondoSiguiente + registro.efectivoResto);   // separado + resto
   registro.efectivoEsperado = redondear(registro.fondoInicial + registro.ventasEfectivo + registro.ventasPuchosEfectivo - registro.pagosDesdeCaja - registro.retiros);
   registro.diferencia = redondear(registro.efectivoContado - registro.efectivoEsperado);
   // Lo que carga o corrige la administración queda como revisado
@@ -1062,6 +1093,9 @@ function etiquetaEstadoCierre(c) {
 // Detalle de un cierre en una celda: observaciones + qué se pagó con la caja
 function notasCierre(c) {
   const partes = [];
+  // La caja: con qué arrancó, cuánto se separó para el próximo y cuánto se contó aparte
+  partes.push(`Caja inicial <b>${pesos(c.fondoInicial)}</b><br>Separado <b>${pesos(c.fondoSiguiente)}</b>` +
+    (c.efectivoResto !== undefined && c.efectivoResto !== '' && num(c.efectivoContado) ? `<br>Resto contado <b>${pesos(c.efectivoResto)}</b>` : ''));
   if (num(c.pagosDesdeCaja)) partes.push(`Pagos de caja ${pesos(c.pagosDesdeCaja)}${c.detallePagosCaja ? ': ' + escapar(c.detallePagosCaja) : ''}`);
   if (num(c.retiros)) partes.push(`Retiros ${pesos(c.retiros)}`);
   if (c.observaciones) partes.push(escapar(c.observaciones));
@@ -1076,16 +1110,17 @@ function dibujarSinRevisar() {
   contador.classList.toggle('oculto', !lista.length);
   if (!lista.length) return;
   document.getElementById('tablaSinRevisar').innerHTML = `<table>
-    <thead><tr><th>Fecha</th><th>Turno</th><th>Quién</th><th class="num">Efectivo</th><th class="num">Mercado Pago</th><th class="num">Puchos</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Detalle</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Turno</th><th>Quién</th><th class="num">Efectivo</th><th class="num">Mercado Pago</th><th class="num">Puchos</th><th class="num">Total efectivo</th><th class="num">Total MP</th><th class="num">TOTAL</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Detalle</th><th></th></tr></thead>
     <tbody>${lista.map(c => {
       const dif = num(c.diferencia);
       return `<tr>
         <td>${fechaLinda(c.fecha)}</td><td>${escapar(c.turno)}</td><td>${escapar(c.responsable)}</td>
         <td class="num">${pesos(c.ventasEfectivo)}</td><td class="num">${pesos(c.ventasMercadoPago)}</td>
         <td class="num">${pesos(totalPuchos(c))}</td>
+        <td class="num">${pesos(totalEfectivo(c))}</td><td class="num">${pesos(totalMercadoPago(c))}</td><td class="num"><b>${pesos(totalVendido(c))}</b></td>
         <td class="num">${pesos(c.efectivoContado)}</td>
         <td class="num ${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}"><b>${dif > 0 ? '+' : ''}${pesos(dif)}</b></td>
-        <td>${notasCierre(c)}</td>
+        <td class="detalle-cierre">${notasCierre(c)}</td>
         <td class="botones">
           <button class="boton chico" data-revisar="${c.id}">✓ Revisado</button>
           <button class="boton secundario chico" data-editar="cierres" data-id="${c.id}">Corregir</button>
@@ -1115,25 +1150,28 @@ function dibujarCierres() {
       <td>${fechaLinda(c.fecha)}</td>
       <td>${escapar(c.turno)}</td>
       <td>${escapar(c.responsable)}</td>
-      <td class="num">${pesos(totalVendido(c))}</td>
       <td class="num">${pesos(c.ventasEfectivo)}</td>
       <td class="num">${pesos(c.ventasMercadoPago)}</td>
       <td class="num">${pesos(totalPuchos(c))}</td>
+      <td class="num">${pesos(totalEfectivo(c))}</td>
+      <td class="num">${pesos(totalMercadoPago(c))}</td>
+      <td class="num"><b>${pesos(totalVendido(c))}</b></td>
       <td class="num">${pesos(c.efectivoContado)}</td>
       <td class="num ${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}">${dif > 0 ? '+' : ''}${pesos(dif)}</td>
       <td>${etiquetaEstadoCierre(c)}</td>
-      <td>${notasCierre(c)}</td>
+      <td class="detalle-cierre">${notasCierre(c)}</td>
       ${botonesFila('cierres', c.id)}
     </tr>`;
   }).join('');
 
   const difMes = sumar(lista, 'diferencia');
   contenedor.innerHTML = `<table>
-    <thead><tr><th>Fecha</th><th>Turno</th><th>Responsable</th><th class="num">Vendido</th><th class="num">Efectivo</th><th class="num">Mercado Pago</th><th class="num">Puchos</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Estado</th><th>Detalle</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Turno</th><th>Responsable</th><th class="num">Efectivo</th><th class="num">Mercado Pago</th><th class="num">Puchos</th><th class="num">Total efectivo</th><th class="num">Total MP</th><th class="num">TOTAL</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Estado</th><th>Detalle</th><th></th></tr></thead>
     <tbody>${filas}
-      <tr class="total"><td colspan="3">Total del mes</td><td class="num">${pesos(lista.reduce((t, c) => t + totalVendido(c), 0))}</td>
-      <td class="num">${pesos(sumar(lista, 'ventasEfectivo'))}</td><td class="num">${pesos(sumar(lista, 'ventasMercadoPago'))}</td><td class="num">${pesos(lista.reduce((t, c) => t + totalPuchos(c), 0))}</td><td></td>
-      <td class="num ${difMes < 0 ? 'negativo' : ''}">${pesos(difMes)}</td><td colspan="3"></td></tr>
+      <tr class="total"><td colspan="3">Total del mes</td>
+      <td class="num">${pesos(sumar(lista, 'ventasEfectivo'))}</td><td class="num">${pesos(sumar(lista, 'ventasMercadoPago'))}</td><td class="num">${pesos(lista.reduce((t, c) => t + totalPuchos(c), 0))}</td>
+      <td class="num">${pesos(lista.reduce((t, c) => t + totalEfectivo(c), 0))}</td><td class="num">${pesos(lista.reduce((t, c) => t + totalMercadoPago(c), 0))}</td><td class="num">${pesos(lista.reduce((t, c) => t + totalVendido(c), 0))}</td>
+      <td></td><td class="num ${difMes < 0 ? 'negativo' : ''}">${pesos(difMes)}</td><td colspan="3"></td></tr>
     </tbody></table>`;
 }
 
@@ -1913,8 +1951,17 @@ async function cargarResumenCaja() {
       <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(r.puchosEfectivo + r.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(r.puchosEfectivo)} · MP ${pesos(r.puchosMercadoPago)}</div></div>
       <div class="indicador"><div class="etiqueta">Total vendido</div><div class="valor">${pesos(r.total)}</div><div class="detalle">${r.cantidadVentas} ventas</div></div>`;
     document.getElementById('notaResumen').textContent = r.desde ? `Desde las ${r.desde.split(' ')[1]} del ${fechaLinda(r.desde.split(' ')[0]).slice(0, 5)}.` : 'No hay ventas nuevas desde el último cierre.';
+    // Caja inicial: la pone el sistema (lo separado en el último cierre). Solo el primer cierre se carga a mano.
+    const hayAnterior = r.hayCierreAnterior !== false;
+    const cajaInicial = num(r.cajaInicial ?? r.fondoSugerido);
+    document.getElementById('cajaInicialInfo').classList.toggle('oculto', !hayAnterior);
+    document.getElementById('campoCajaInicial').classList.toggle('oculto', hayAnterior);
+    document.getElementById('textoCajaInicial').textContent = pesos(cajaInicial);
+    document.getElementById('notaCajaInicial').textContent = r.ultimoCierre
+      ? `Lo que se separó en el último cierre (${fechaLinda(r.ultimoCierre.slice(0, 10)).slice(0, 5)} ${r.ultimoCierre.slice(11, 16)}).`
+      : 'Lo que se separó en el último cierre.';
     const f = document.getElementById('formCierreAuto').elements;
-    if (f.fondoInicial.value === '' && num(r.fondoSugerido) > 0) f.fondoInicial.value = r.fondoSugerido;
+    if (hayAnterior) f.fondoInicial.value = cajaInicial;
     calcularCierreAuto();
   } catch (e) {
     contenedor.innerHTML = `<p class="vacio">No se pudo cargar (${escapar(e.message)}).</p>`;
@@ -1927,8 +1974,12 @@ function calcularCierreAuto() {
   const esperado = redondear(num(f.fondoInicial.value) + r.efectivo + r.puchosEfectivo - num(f.pagosDesdeCaja.value) - num(f.retiros.value));
   document.getElementById('calcEsperadoAuto').textContent = pesos(esperado);
   const celda = document.getElementById('calcDiferenciaAuto');
-  if (f.efectivoContado.value === '') { celda.textContent = '—'; celda.className = ''; return; }
-  const dif = redondear(num(f.efectivoContado.value) - esperado);
+  const celdaContado = document.getElementById('calcContadoAuto');
+  if (f.efectivoResto.value === '' && f.fondoSiguiente.value === '') { celda.textContent = '—'; celda.className = ''; celdaContado.textContent = '—'; return; }
+  const contadoTotal = redondear(num(f.fondoSiguiente.value) + num(f.efectivoResto.value));
+  celdaContado.textContent = pesos(contadoTotal);
+  if (f.efectivoResto.value === '') { celda.textContent = '—'; celda.className = ''; return; }
+  const dif = redondear(contadoTotal - esperado);
   celda.textContent = (dif > 0 ? '+' : '') + pesos(dif) + (dif === 0 ? ' ✓' : dif > 0 ? ' (sobra)' : ' (falta)');
   celda.className = dif < 0 ? 'negativo' : 'positivo';
 }
@@ -1939,9 +1990,9 @@ async function enviarCierreAuto(evento) {
   const datosCierre = {};
   for (const campo of form.elements) if (campo.name) datosCierre[campo.name] = campo.value.trim();
   const errores = [];
-  if (datosCierre.efectivoContado === '') errores.push('Falta el efectivo contado.');
+  if (datosCierre.fondoSiguiente === '') errores.push('Falta el monto que separás (si no separás nada, poné 0).');
+  if (datosCierre.efectivoResto === '') errores.push('Falta el efectivo contado (el resto, sin lo separado).');
   if (num(datosCierre.pagosDesdeCaja) > 0 && !datosCierre.detallePagosCaja) errores.push('Contá qué se pagó con la caja.');
-  if (num(datosCierre.fondoSiguiente) > num(datosCierre.efectivoContado)) errores.push('El cambio que queda no puede ser más que el efectivo contado.');
   const cajaError = document.getElementById('errorCierreAuto');
   if (errores.length) { cajaError.innerHTML = errores.map(escapar).join('<br>'); cajaError.classList.remove('oculto'); return; }
   cajaError.classList.add('oculto');
@@ -1955,7 +2006,7 @@ async function enviarCierreAuto(evento) {
     const r = await llamarApi('enviarCierre', { datos: datosCierre });
     guardarLocal('kiosco_cierre_pendiente', null);
     form.reset();
-    mostrarAviso(r.yaRegistrado ? 'Ese cierre ya estaba enviado' : `Cierre enviado · diferencia ${pesos(r.diferencia)}`);
+    mostrarAviso(r.yaRegistrado ? 'Ese cierre ya estaba enviado' : `Cierre enviado · diferencia ${pesos(r.diferencia)} · próxima caja inicial ${pesos(datosCierre.fondoSiguiente)}`);
     cargarResumenCaja();
     if (esAdmin()) cargarTodo(); else cargarMisVentas();
   } catch (e) {
