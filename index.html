@@ -485,6 +485,7 @@
             <p class="nota" id="notaProductoStock" style="grid-column:1 / -1;margin:-4px 0 0"></p>
             <label>Categoría <input type="text" name="categoria" list="listaCategorias" required style="text-transform:uppercase"></label>
             <label>Precio <input type="number" name="precio" step="0.01" min="0" inputmode="decimal"></label>
+            <label class="ancho">Sumar al stock (unidades que entran) <input type="number" name="sumarStock" step="any" min="0" inputmode="decimal" placeholder="Ej: 24"></label>
           </div>
           <div class="acciones">
             <button class="boton" type="submit">Guardar producto</button>
@@ -513,6 +514,9 @@
       <div class="fila-filtros">
         <label>Buscar <input type="search" id="buscarProducto" placeholder="Nombre del producto"></label>
         <label>Categoría <select id="filtroCategoria"><option value="">Todas</option></select></label>
+        <label>Stock
+          <select id="filtroStock"><option value="">Todos</option><option value="sin">Sin stock</option><option value="con">Con stock</option></select>
+        </label>
       </div>
       <div class="tabla-contenedor" id="tablaProductos"></div>
     </div>
@@ -812,19 +816,19 @@
 /* ══════════════════════════════════════════════════════════════
    ESTADO GENERAL
    ══════════════════════════════════════════════════════════════ */
-const TIPOS = ['cierres', 'deudas', 'pagos', 'gastos', 'proveedores', 'productos', 'palabras', 'retiros', 'equipos'];
+const TIPOS = ['cierres', 'deudas', 'pagos', 'gastos', 'proveedores', 'productos', 'palabras', 'retiros', 'equipos', 'ingresosStock'];
 let datos = datosVacios();
 let ventasMes = [];          // líneas de venta del mes elegido (se piden aparte porque son muchas)
 let mesSeleccionado = fechaLocal().slice(0, 7);   // "aaaa-mm"
 
 function datosVacios() {
-  return { cierres: [], deudas: [], pagos: [], gastos: [], proveedores: [], productos: [], palabras: [], retiros: [], equipos: [] };
+  return { cierres: [], deudas: [], pagos: [], gastos: [], proveedores: [], productos: [], palabras: [], retiros: [], equipos: [], ingresosStock: [] };
 }
 
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v5';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+const VERSION_APP = '28/11 · v6';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
 const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLwyjLFbGk4QnTxeLxgFJVSXBfmmfqxmC3zp2pgQk77JPttnw/exec';
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
@@ -978,15 +982,24 @@ async function guardarFormulario(evento) {
 
   boton.disabled = true;
   try {
+    const sumar = def.tipo === 'productos' ? num(registro.sumarStock) : 0;
+    delete registro.sumarStock;
     if (registro.id) {
-      const actualizado = await llamarApi('actualizar', { tipo: def.tipo, datos: registro });
+      let actualizado = await llamarApi('actualizar', { tipo: def.tipo, datos: registro });
+      // Producto existente: las unidades se suman en el servidor (no se pisa el stock)
+      if (sumar > 0) actualizado = await llamarApi('sumarStock', { id: actualizado.id, cantidad: sumar });
       datos[def.tipo] = datos[def.tipo].map(r => r.id === actualizado.id ? actualizado : r);
-      mostrarAviso('Cambios guardados');
+      mostrarAviso(sumar > 0 ? `Guardado · stock de ${actualizado.nombre}: ${num(actualizado.stock)}` : 'Cambios guardados');
     } else {
       delete registro.id;
       const creado = await llamarApi('crear', { tipo: def.tipo, datos: registro });
       datos[def.tipo].push(creado);
       mostrarAviso('Guardado en la planilla');
+      if (def.tipo === 'productos') {   // al crear un producto se aprende su palabra clave
+        const recibido = await llamarApi('listarTodo');
+        datos.palabras = recibido.palabras || datos.palabras;
+        datos.ingresosStock = recibido.ingresosStock || datos.ingresosStock;
+      }
     }
     limpiarFormulario(idForm);
     dibujarTodo();
@@ -1697,7 +1710,9 @@ function alCambiarProductoAdmin() {
       form.elements.precio.value = existente.precio || '';
       precioAutocompletadoAdmin = form.elements.precio.value;
     }
-    info.innerHTML = `${etiquetaCategoria(existente.categoria)} <span>Precio en stock: ${pesos(existente.precio)}</span>`;
+    const unidades = num(existente.stock);
+    info.innerHTML = `${etiquetaCategoria(existente.categoria)} <span>Precio: ${pesos(existente.precio)}</span>
+      <span>· ${unidades > 0 ? `Stock: <b>${unidades}</b>` : '<b style="color:var(--rojo)">Sin stock</b> (se puede vender igual)'}</span>`;
   } else {
     const sugerida = detectarCategoria(nombre);
     const opciones = [...new Set([sugerida, ...categoriasConocidas()])];
@@ -1751,6 +1766,11 @@ async function registrarVentaAdmin() {
       items: ventaAdmin.items.map(i => ({ producto: i.producto, cantidad: i.cantidad, precio: i.precio, categoria: i.categoria }))
     } });
     const nuevos = ventaAdmin.items.filter(i => i.nuevo);
+    // El stock en pantalla se descuenta al momento (igual que en el servidor: nunca baja de 0)
+    ventaAdmin.items.forEach(i => {
+      const p = productoDelStock(i.producto);
+      if (p) p.stock = Math.max(0, redondear(num(p.stock) - i.cantidad));
+    });
     ventaAdmin = nuevaVentaAdmin();
     guardarVentaAdmin();
     document.getElementById('errorVentaAdmin').classList.add('oculto');
@@ -2080,7 +2100,7 @@ function alEscribirProductoStock() {
     titulo.textContent = 'Editando producto';
     boton.textContent = 'Guardar cambios';
     cancelar.classList.remove('oculto');
-    nota.innerHTML = `✓ <b>${escapar(existente.nombre)}</b> ya está en el stock: cambiá el precio o la categoría y guardá.`;
+    nota.innerHTML = `✓ <b>${escapar(existente.nombre)}</b> ya está en el stock (<b>${num(existente.stock)}</b> unidades). Cargá lo que entra en "Sumar al stock" o cambiá precio y categoría.`;
   } else if (!editandoDesdeTabla) {
     if (form.dataset.desdeBusqueda) {   // se había cargado uno existente y ahora el nombre no coincide: es nuevo
       f.id.value = '';
@@ -2098,6 +2118,18 @@ function alEscribirProductoStock() {
   dibujarStock();
 }
 
+function prepararSumaStock(id) {
+  const producto = datos.productos.find(p => p.id === id);
+  if (!producto) return;
+  const form = document.getElementById('formProducto');
+  form.elements.nombre.value = producto.nombre;
+  form.elements.id.value = '';
+  delete form.dataset.desdeBusqueda;
+  alEscribirProductoStock();   // lo trae como existente
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => form.elements.sumarStock.focus(), 300);
+}
+
 function limpiarBusquedaProducto(form) {
   delete form.dataset.desdeBusqueda;
   document.getElementById('notaProductoStock').innerHTML = '';
@@ -2106,6 +2138,8 @@ function limpiarBusquedaProducto(form) {
 }
 
 function prepararProducto(registro) {
+  if (num(registro.sumarStock) < 0) throw new Error('La cantidad a sumar no puede ser negativa');
+  if (!registro.id) registro.stock = num(registro.sumarStock);   // producto nuevo: arranca con lo que se carga
   registro.nombre = registro.nombre.replace(/\s+/g, ' ');
   // Si se encontró escribiendo (quizás en minúsculas), se conserva el nombre original del stock
   const original = document.getElementById('formProducto').dataset.desdeBusqueda && datos.productos.find(p => p.id === registro.id);
@@ -2134,17 +2168,25 @@ function dibujarStock() {
   ventasMes.forEach(v => { const k = normalizarNombre(v.producto); vendidos[k] = (vendidos[k] || 0) + num(v.cantidad); });
 
   const busqueda = normalizarNombre(document.getElementById('buscarProducto').value);
+  const filtroStock = document.getElementById('filtroStock').value;
   const lista = datos.productos
     .filter(p => (!busqueda || normalizarNombre(p.nombre).includes(busqueda)) && (!catElegida || p.categoria === catElegida))
+    .filter(p => !filtroStock || (filtroStock === 'sin' ? num(p.stock) <= 0 : num(p.stock) > 0))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const contenedor = document.getElementById('tablaProductos');
   if (!datos.productos.length) { contenedor.innerHTML = '<p class="vacio">Todavía no hay productos. Se van a ir agregando solos a medida que se registren ventas.</p>'; return; }
-  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos</p><table>
-    <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Vendidos en el mes</th><th>Alta</th><th></th></tr></thead>
+  const sinStock = datos.productos.filter(p => num(p.stock) <= 0).length;
+  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos · <b style="color:var(--rojo)">${sinStock} sin stock</b></p><table>
+    <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Vendidos en el mes</th><th>Alta</th><th></th></tr></thead>
     <tbody>${lista.map(p => `<tr>
       <td><b>${escapar(p.nombre)}</b></td><td>${etiquetaCategoria(p.categoria)}</td>
-      <td class="num">${pesos(p.precio)}</td><td class="num">${vendidos[normalizarNombre(p.nombre)] || '—'}</td>
-      <td>${fechaLinda(p.registrado)}</td>${botonesFila('productos', p.id)}</tr>`).join('')}</tbody></table>`;
+      <td class="num">${pesos(p.precio)}</td>
+      <td class="num">${num(p.stock) <= 0 ? '<span class="etiqueta-estado e-vencida">Sin stock</span>' : num(p.stock) <= 3 ? `<span class="etiqueta-estado e-proxima">${num(p.stock)}</span>` : `<b>${num(p.stock)}</b>`}</td>
+      <td class="num">${vendidos[normalizarNombre(p.nombre)] || '—'}</td>
+      <td>${fechaLinda(p.registrado)}</td>
+      <td class="botones"><button class="boton chico" data-sumar-stock="${p.id}" title="Cargar unidades">+ Stock</button>
+        <button class="boton secundario chico" data-editar="productos" data-id="${p.id}">Editar</button>
+        <button class="boton peligro chico" data-eliminar="productos" data-id="${p.id}">✕</button></td></tr>`).join('')}</tbody></table>`;
 }
 
 function dibujarPalabras() {
@@ -2422,6 +2464,7 @@ function iniciar() {
   document.getElementById('graficoMetrica').addEventListener('change', dibujarGrafico);
   window.addEventListener('resize', () => { if (datosGrafico) dibujarGrafico(); });
   document.getElementById('filtroCategoria').addEventListener('change', dibujarStock);
+  document.getElementById('filtroStock').addEventListener('change', dibujarStock);
 
   document.getElementById('pestanias').addEventListener('click', e => {
     const boton = e.target.closest('[data-vista]');
@@ -2472,7 +2515,8 @@ function iniciar() {
     if (e.target.closest('[data-ir-caja]')) { cambiarVista('caja'); return; }
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.revisar) marcarRevisado(b.dataset.revisar);
+    if (b.dataset.sumarStock) prepararSumaStock(b.dataset.sumarStock);
+    else if (b.dataset.revisar) marcarRevisado(b.dataset.revisar);
     else if (b.dataset.anular) anularTicket(b.dataset.anular);
     else if (b.dataset.editar) editarRegistro(b.dataset.editar, b.dataset.id);
     else if (b.dataset.eliminar) eliminarRegistro(b.dataset.eliminar, b.dataset.id);
