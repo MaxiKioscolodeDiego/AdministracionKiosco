@@ -223,6 +223,9 @@
   td.detalle-cierre { min-width: 230px; font-size: 13px; }
   .campos.contar { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 
+  .version-app { font-size: 11px; color: rgba(255,255,255,.45); padding: 6px 8px 0; white-space: nowrap; }
+  body.lateral-cerrado .version-app { display: none; }
+
   /* Caja inicial en el cierre */
   .caja-inicial { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     background: var(--primario-claro); border: 1px solid #c9d8ff; border-left: 5px solid var(--primario); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
@@ -301,6 +304,7 @@
   </nav>
   <div class="pie-lateral">
     <div class="persona"><div class="avatar">👤</div><div class="usuario" id="textoUsuario"></div></div>
+    <div class="version-app" id="versionApp"></div>
   </div>
 </aside>
 <div class="velo" id="velo"></div>
@@ -336,6 +340,7 @@
   <section id="pantallaIngreso" class="tarjeta centrado oculto">
     <h2>Ingresá tu clave</h2>
     <p class="nota" id="textoIngreso">Hay que ingresarla todos los días a partir de las 8.</p>
+    <p class="nota" id="versionIngreso" style="opacity:.6;font-size:12px;margin-top:14px"></p>
     <form id="formIngreso" autocomplete="off">
       <input name="clave" type="password" placeholder="Clave" required autofocus class="clave-grande" autocomplete="current-password">
       <div id="errorIngreso" class="error-caja oculto"></div>
@@ -369,6 +374,10 @@
 
   <!-- ═════════════ REGISTRAR VENTA (administración) ═════════════ -->
   <section class="vista" id="vista-vender">
+    <div class="caja-inicial" data-roles="empleado">
+      <div><span>Caja inicial de tu turno</span><strong id="cajaInicialEmpleado">—</strong></div>
+      <p class="nota" id="notaCajaEmpleado">Con este efectivo arranca la caja.</p>
+    </div>
     <div class="tarjeta">
       <h2>Nueva venta</h2>
       <p class="nota" style="margin:-6px 0 12px">Queda registrada a nombre de <b id="nombreVendedor"></b> y entra en el próximo cierre de caja.</p>
@@ -468,11 +477,12 @@
     <div class="grilla-2">
       <div class="tarjeta">
         <h2 id="tituloProducto">Agregar producto</h2>
-        <p class="nota" style="margin:-6px 0 12px">Los productos también se agregan solos cuando se venden por primera vez.</p>
+        <p class="nota" style="margin:-6px 0 12px">Escribí el nombre: si ya está en el stock lo trae para editarlo; si no, lo crea. Los productos también se agregan solos al venderse por primera vez.</p>
         <form id="formProducto" autocomplete="off">
           <input type="hidden" name="id">
           <div class="campos">
-            <label class="ancho">Producto <input type="text" name="nombre" required></label>
+            <label class="ancho">Producto <input type="text" name="nombre" list="listaProductosVenta" placeholder="Buscá o escribí un producto nuevo" required></label>
+            <p class="nota" id="notaProductoStock" style="grid-column:1 / -1;margin:-4px 0 0"></p>
             <label>Categoría <input type="text" name="categoria" list="listaCategorias" required style="text-transform:uppercase"></label>
             <label>Precio <input type="number" name="precio" step="0.01" min="0" inputmode="decimal"></label>
           </div>
@@ -526,7 +536,7 @@
       <h2>Cierres sin revisar</h2>
       <div class="tabla-contenedor" id="tablaSinRevisar"></div>
     </div>
-    <div class="tarjeta" data-roles="admin gerente">
+    <div class="tarjeta" data-roles="admin">
       <h2>Lo vendido desde el último cierre</h2>
       <p class="nota" id="notaResumen" style="margin-top:-6px"></p>
       <div class="indicadores" id="resumenCaja"></div>
@@ -557,12 +567,17 @@
           <label>② Efectivo contado (el resto, sin lo separado) <input name="efectivoResto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2"></textarea></label>
         </div>
-        <div class="calculo">
+        <div class="calculo" data-roles="admin">
           <div><span>Efectivo que debería haber</span><strong id="calcEsperadoAuto">$ 0</strong></div>
           <div><span>Contado total (① + ②)</span><strong id="calcContadoAuto">—</strong></div>
           <div><span>Diferencia</span><strong id="calcDiferenciaAuto">—</strong></div>
         </div>
-        <p class="nota">Las ventas se toman solas de lo registrado. Efectivo que debería haber = caja inicial + efectivo + puchos en efectivo − pagos − retiros.</p>
+        <p class="nota" data-roles="admin">Las ventas se toman solas de lo registrado. Efectivo que debería haber = caja inicial + efectivo + puchos en efectivo − pagos − retiros.</p>
+        <div class="calculo" data-roles="gerente">
+          <div><span>Caja inicial</span><strong id="calcCajaGerente">$ 0</strong></div>
+          <div><span>① Separás</span><strong id="calcSeparaGerente">—</strong></div>
+          <div><span>② Contás</span><strong id="calcCuentaGerente">—</strong></div>
+        </div>
         <div id="errorCierreAuto" class="error-caja oculto"></div>
         <div class="acciones"><button class="boton grande" type="submit">Enviar cierre de caja</button></div>
       </form>
@@ -809,6 +824,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
+const VERSION_APP = '28/11 · v5';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
 const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLwyjLFbGk4QnTxeLxgFJVSXBfmmfqxmC3zp2pgQk77JPttnw/exec';
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
@@ -931,7 +947,7 @@ const FORMULARIOS = {
   formPago:      { tipo: 'pagos',       titulo: 'tituloPago',      textoNuevo: 'Registrar pago',       textoBoton: 'Guardar pago',      porDefecto: f => { f.elements.fecha.value = fechaLocal(); delete f.elements.categoria.dataset.tocado; actualizarNotaSaldo(); } },
   formGasto:     { tipo: 'gastos',      titulo: 'tituloGasto',     textoNuevo: 'Registrar gasto',      textoBoton: 'Guardar gasto',     porDefecto: f => { f.elements.fecha.value = fechaLocal(); } },
   formProveedor: { tipo: 'proveedores', titulo: 'tituloProveedor', textoNuevo: 'Agregar proveedor',    textoBoton: 'Guardar proveedor', porDefecto: () => {} },
-  formProducto:  { tipo: 'productos',   titulo: 'tituloProducto',  textoNuevo: 'Agregar producto',     textoBoton: 'Guardar producto',  porDefecto: () => {}, preparar: prepararProducto },
+  formProducto:  { tipo: 'productos',   titulo: 'tituloProducto',  textoNuevo: 'Agregar producto',     textoBoton: 'Guardar producto',  porDefecto: limpiarBusquedaProducto, preparar: prepararProducto },
   formPalabra:   { tipo: 'palabras',    titulo: 'tituloPalabra',   textoNuevo: 'Categorías automáticas', textoBoton: 'Agregar palabra', porDefecto: f => { f.elements.categoria.value = 'PUCHOS'; }, preparar: prepararPalabra }
 };
 
@@ -1005,6 +1021,7 @@ function editarRegistro(tipo, id) {
   const textos = { cierres: 'Editando cierre', deudas: 'Editando deuda', pagos: 'Editando pago', gastos: 'Editando gasto', proveedores: 'Editando proveedor', productos: 'Editando producto', palabras: 'Editando palabra' };
   cargarEnFormulario(document.getElementById(idForm), registro, FORMULARIOS[idForm].titulo, textos[tipo]);
   if (tipo === 'cierres') { document.getElementById('tarjetaCorregirCierre').classList.remove('oculto'); calcularCierre(); }
+  if (tipo === 'productos') { delete document.getElementById('formProducto').dataset.desdeBusqueda; document.getElementById('notaProductoStock').innerHTML = ''; }
   if (tipo === 'pagos') actualizarNotaSaldo();
 }
 
@@ -1740,15 +1757,17 @@ async function registrarVentaAdmin() {
     mostrarAviso('Venta registrada ✓');
     if (esAdmin()) {
       // Se vuelven a leer las ventas (y el stock si se crearon productos nuevos)
-      if (nuevos.length) {
+      if (nuevos.length) {   // se crearon productos (y quizás palabras clave nuevas)
         const recibido = await llamarApi('listarTodo');
         datos.productos = recibido.productos || datos.productos;
+        datos.palabras = recibido.palabras || datos.palabras;
       }
       if (mesSeleccionado === fechaLocal().slice(0, 7)) await cargarVentasMes();
       else dibujarTodo();
     } else {
       nuevos.forEach(i => { if (!productoDelStock(i.producto)) datos.productos.push({ nombre: i.producto, categoria: i.categoria, precio: i.precio }); });
       dibujarListaProductosVenta();
+      if (nuevos.length) cargarCatalogoCaja();   // trae las palabras clave que se aprendieron
       cargarMisVentas();
     }
   } catch (e) {
@@ -1891,6 +1910,11 @@ async function cargarCatalogoCaja() {
     datos.productos = c.productos || [];
     datos.palabras = c.palabras || [];
     dibujarListaProductosVenta();
+    // Empleado: solo ve la caja inicial de su turno
+    document.getElementById('cajaInicialEmpleado').textContent = pesos(c.cajaInicial);
+    document.getElementById('notaCajaEmpleado').textContent = c.ultimoCierre
+      ? `Con este efectivo arranca la caja (separado en el cierre del ${fechaLinda(c.ultimoCierre.slice(0, 10)).slice(0, 5)} a las ${c.ultimoCierre.slice(11, 16)}).`
+      : 'Con este efectivo arranca la caja.';
   } catch (e) { mostrarAviso('No se pudo leer el stock: ' + e.message, true); }
 }
 
@@ -1945,12 +1969,12 @@ async function cargarResumenCaja() {
   try {
     resumenActual = await llamarApi('resumenCaja');
     const r = resumenActual;
-    contenedor.innerHTML = `
+    if (esAdmin()) contenedor.innerHTML = `
       <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(r.efectivo)}</div><div class="detalle">Sin puchos</div></div>
       <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(r.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>
       <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(r.puchosEfectivo + r.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(r.puchosEfectivo)} · MP ${pesos(r.puchosMercadoPago)}</div></div>
       <div class="indicador"><div class="etiqueta">Total vendido</div><div class="valor">${pesos(r.total)}</div><div class="detalle">${r.cantidadVentas} ventas</div></div>`;
-    document.getElementById('notaResumen').textContent = r.desde ? `Desde las ${r.desde.split(' ')[1]} del ${fechaLinda(r.desde.split(' ')[0]).slice(0, 5)}.` : 'No hay ventas nuevas desde el último cierre.';
+    if (esAdmin()) document.getElementById('notaResumen').textContent = r.desde ? `Desde las ${r.desde.split(' ')[1]} del ${fechaLinda(r.desde.split(' ')[0]).slice(0, 5)}.` : 'No hay ventas nuevas desde el último cierre.';
     // Caja inicial: la pone el sistema (lo separado en el último cierre). Solo el primer cierre se carga a mano.
     const hayAnterior = r.hayCierreAnterior !== false;
     const cajaInicial = num(r.cajaInicial ?? r.fondoSugerido);
@@ -1970,6 +1994,11 @@ async function cargarResumenCaja() {
 
 function calcularCierreAuto() {
   const f = document.getElementById('formCierreAuto').elements;
+  // Gerente: solo caja inicial, lo que separa y lo que cuenta (sin esperado ni diferencia)
+  document.getElementById('calcCajaGerente').textContent = pesos(f.fondoInicial.value);
+  document.getElementById('calcSeparaGerente').textContent = f.fondoSiguiente.value === '' ? '—' : pesos(f.fondoSiguiente.value);
+  document.getElementById('calcCuentaGerente').textContent = f.efectivoResto.value === '' ? '—' : pesos(f.efectivoResto.value);
+  if (!esAdmin()) return;
   const r = resumenActual || { efectivo: 0, puchosEfectivo: 0 };
   const esperado = redondear(num(f.fondoInicial.value) + r.efectivo + r.puchosEfectivo - num(f.pagosDesdeCaja.value) - num(f.retiros.value));
   document.getElementById('calcEsperadoAuto').textContent = pesos(esperado);
@@ -2006,7 +2035,9 @@ async function enviarCierreAuto(evento) {
     const r = await llamarApi('enviarCierre', { datos: datosCierre });
     guardarLocal('kiosco_cierre_pendiente', null);
     form.reset();
-    mostrarAviso(r.yaRegistrado ? 'Ese cierre ya estaba enviado' : `Cierre enviado · diferencia ${pesos(r.diferencia)} · próxima caja inicial ${pesos(datosCierre.fondoSiguiente)}`);
+    mostrarAviso(r.yaRegistrado ? 'Ese cierre ya estaba enviado'
+      : esAdmin() ? `Cierre enviado · diferencia ${pesos(r.diferencia)} · próxima caja inicial ${pesos(datosCierre.fondoSiguiente)}`
+      : `Cierre enviado · próxima caja inicial ${pesos(datosCierre.fondoSiguiente)}`);
     cargarResumenCaja();
     if (esAdmin()) cargarTodo(); else cargarMisVentas();
   } catch (e) {
@@ -2026,8 +2057,59 @@ function categoriasConocidas() {
   return [...new Set(['PUCHOS', 'VARIOS', ...datos.productos.map(p => p.categoria), ...datos.palabras.map(p => p.categoria)].filter(Boolean))];
 }
 
+// Stock: al escribir el nombre, si el producto existe se carga para editarlo; si no, se va a crear.
+// La tabla de abajo se filtra con lo que se escribe.
+function alEscribirProductoStock() {
+  const form = document.getElementById('formProducto');
+  const f = form.elements;
+  const nombre = f.nombre.value.trim();
+  const existente = nombre ? productoDelStock(nombre) : null;
+  const nota = document.getElementById('notaProductoStock');
+  const titulo = document.getElementById('tituloProducto');
+  const boton = form.querySelector('button[type=submit]');
+  const cancelar = form.querySelector('[data-cancelar]');
+  const editandoDesdeTabla = f.id.value && !form.dataset.desdeBusqueda;
+
+  if (existente && !editandoDesdeTabla) {
+    if (f.id.value !== existente.id) {
+      f.id.value = existente.id;
+      f.categoria.value = existente.categoria;
+      f.precio.value = existente.precio;
+    }
+    form.dataset.desdeBusqueda = '1';
+    titulo.textContent = 'Editando producto';
+    boton.textContent = 'Guardar cambios';
+    cancelar.classList.remove('oculto');
+    nota.innerHTML = `✓ <b>${escapar(existente.nombre)}</b> ya está en el stock: cambiá el precio o la categoría y guardá.`;
+  } else if (!editandoDesdeTabla) {
+    if (form.dataset.desdeBusqueda) {   // se había cargado uno existente y ahora el nombre no coincide: es nuevo
+      f.id.value = '';
+      f.categoria.value = '';
+      f.precio.value = '';
+      delete form.dataset.desdeBusqueda;
+      titulo.textContent = 'Agregar producto';
+      boton.textContent = 'Guardar producto';
+      cancelar.classList.add('oculto');
+    }
+    if (nombre && !f.categoria.value) f.categoria.value = detectarCategoria(nombre);
+    nota.innerHTML = nombre ? `No está en el stock: se va a crear como producto <b>nuevo</b>.` : '';
+  }
+  document.getElementById('buscarProducto').value = nombre;
+  dibujarStock();
+}
+
+function limpiarBusquedaProducto(form) {
+  delete form.dataset.desdeBusqueda;
+  document.getElementById('notaProductoStock').innerHTML = '';
+  document.getElementById('buscarProducto').value = '';
+  if (datos.productos.length) dibujarStock();
+}
+
 function prepararProducto(registro) {
   registro.nombre = registro.nombre.replace(/\s+/g, ' ');
+  // Si se encontró escribiendo (quizás en minúsculas), se conserva el nombre original del stock
+  const original = document.getElementById('formProducto').dataset.desdeBusqueda && datos.productos.find(p => p.id === registro.id);
+  if (original) registro.nombre = original.nombre;
   registro.categoria = registro.categoria.toUpperCase();
   const repetido = datos.productos.find(p => p.id !== registro.id && normalizarNombre(p.nombre) === normalizarNombre(registro.nombre));
   if (repetido) throw new Error(`Ya existe "${repetido.nombre}" en el stock`);
@@ -2335,6 +2417,7 @@ function iniciar() {
   filtroDia.addEventListener('change', () => { filtroDia.dataset.tocado = '1'; dibujarVentas(); });
   document.getElementById('filtroVendedor').addEventListener('change', dibujarVentas);
   document.getElementById('buscarProducto').addEventListener('input', dibujarStock);
+  document.getElementById('formProducto').elements.nombre.addEventListener('input', alEscribirProductoStock);
   document.getElementById('graficoPeriodo').addEventListener('change', cargarGraficos);
   document.getElementById('graficoMetrica').addEventListener('change', dibujarGrafico);
   window.addEventListener('resize', () => { if (datosGrafico) dibujarGrafico(); });
@@ -2401,6 +2484,12 @@ function iniciar() {
       document.getElementById('detalleCuenta').scrollIntoView({ behavior: 'smooth' });
     }
   });
+
+  // Versión y errores: si algo falla, se avisa en pantalla en vez de "no hacer nada"
+  document.getElementById('versionApp').textContent = 'Versión ' + VERSION_APP;
+  document.getElementById('versionIngreso').textContent = 'Versión ' + VERSION_APP;
+  window.addEventListener('error', e => mostrarAviso('Algo falló: ' + e.message + '. Probá recargar con Ctrl+F5.', true));
+  window.addEventListener('unhandledrejection', e => mostrarAviso('Algo falló: ' + ((e.reason && e.reason.message) || e.reason) + '. Probá recargar con Ctrl+F5.', true));
 
   // Ingreso, equipo, me retiro y cierre automático
   document.getElementById('formEquipo').addEventListener('submit', autorizarEquipo);
