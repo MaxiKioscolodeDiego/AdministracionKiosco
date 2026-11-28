@@ -90,8 +90,8 @@
     display: flex; align-items: center; gap: 12px; padding: 10px 20px;
   }
   .barra-superior h1 { font-size: 19px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .barra-superior input[type=month] {
-    border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; width: auto;
+  .barra-superior #filtroMes {
+    border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; width: auto; background: #fff;
   }
   .boton-icono {
     background: var(--primario-claro); color: var(--primario); border: 0; border-radius: 8px;
@@ -315,7 +315,7 @@
 <div class="barra-superior">
   <button class="boton-icono" id="botonMenu" title="Mostrar / ocultar menú" aria-label="Menú">☰</button>
   <h1 id="tituloSeccion">🏪 Maxi Kiosco lo de Diego</h1>
-  <input type="month" id="filtroMes" title="Mes a mostrar" data-roles="admin" class="solo-sesion">
+  <select id="filtroMes" title="Mes a mostrar" data-roles="admin" class="solo-sesion"></select>
   <button class="boton-icono solo-sesion" id="botonRecargar" title="Volver a leer la planilla" data-roles="admin">⟳</button>
   <button class="boton-retiro solo-sesion" id="botonRetiro">🚪 Me retiro</button>
 </div>
@@ -831,10 +831,11 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v7';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+const VERSION_APP = '28/11 · v8';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
 // LOGO: pegá entre las comillas la dirección de la imagen (ej: 'https://i.imgur.com/abc123.png'
 // o, si subís la imagen al mismo repo de GitHub, solo su nombre: 'logo.png'). Vacío = 🏪
 const LOGO_URL = 'https://lh3.googleusercontent.com/d/13H2ZymQOD70VP_tugRwiwQX-tWbB591d';
+
 const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLwyjLFbGk4QnTxeLxgFJVSXBfmmfqxmC3zp2pgQk77JPttnw/exec';
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
@@ -2471,6 +2472,15 @@ function dibujarTodo() {
    ══════════════════════════════════════════════════════════════ */
 function iniciar() {
   const filtroMes = document.getElementById('filtroMes');
+  // Lista de meses (en vez del selector del navegador, que en Safari/Mac no existe):
+  // el mes actual y los 35 anteriores
+  const [anioActual, mesActual] = mesSeleccionado.split('-').map(Number);
+  filtroMes.innerHTML = Array.from({ length: 36 }, (_, i) => {
+    const d = new Date(anioActual, mesActual - 1 - i, 1);
+    const valor = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const texto = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    return `<option value="${valor}">${texto.charAt(0).toUpperCase() + texto.slice(1)}</option>`;
+  }).join('');
   filtroMes.value = mesSeleccionado;
   filtroMes.addEventListener('change', () => {
     mesSeleccionado = filtroMes.value || fechaLocal().slice(0, 7);
