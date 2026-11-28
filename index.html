@@ -1389,25 +1389,31 @@ function dibujarAgenda() {
    RESUMEN
    ══════════════════════════════════════════════════════════════ */
 // PUCHOS: ventas de puchos vs. pagos a proveedores de puchos
-// VARIOS: ventas en efectivo + Mercado Pago (sin puchos) vs. pagos a proveedores de varios
+// VARIOS: ventas en efectivo + Mercado Pago (sin puchos) vs. pagos a proveedores de varios + gastos del mes
 function dibujarComparacionProveedores(t) {
   const pagosMes = datos.pagos.filter(p => delMes(p.fecha));
+  const gastosMes = sumar(datos.gastos.filter(g => delMes(g.fecha)));
   const bloques = [
     { clase: 'puchos', titulo: '🚬 PUCHOS', textoVentas: 'Ventas de puchos', ventas: t.puchosEfectivo + t.puchosMercadoPago,
       textoPagos: 'Pagos a proveedores de puchos', pagos: sumar(pagosMes.filter(p => p.categoria === 'PUCHOS')) },
     { clase: '', titulo: '🛒 VARIOS', textoVentas: 'Ventas efectivo + Mercado Pago', ventas: t.efectivo + t.mercadoPago,
-      textoPagos: 'Pagos a proveedores de varios', pagos: sumar(pagosMes.filter(p => p.categoria === 'VARIOS')) }
+      textoPagos: 'Pagos a proveedores de varios', pagos: sumar(pagosMes.filter(p => p.categoria === 'VARIOS')),
+      textoGastos: 'Gastos del mes', gastos: gastosMes }
   ];
   document.getElementById('comparacionProveedores').innerHTML = bloques.map(b => {
-    const maximo = Math.max(b.ventas, b.pagos, 1);
-    const diferencia = b.ventas - b.pagos;
-    const porcentaje = b.ventas ? (b.pagos / b.ventas * 100).toFixed(1).replace('.', ',') + '% de lo vendido' : '—';
+    const gastos = b.gastos || 0;
+    const tieneGastos = b.gastos !== undefined;
+    const salidas = b.pagos + gastos;
+    const maximo = Math.max(b.ventas, b.pagos, gastos, 1);
+    const diferencia = b.ventas - salidas;
+    const porcentaje = b.ventas ? (salidas / b.ventas * 100).toFixed(1).replace('.', ',') + '% de lo vendido' : '—';
     return `<div class="comparacion ${b.clase}">
       <div class="titulo">${b.titulo}</div>
       <div class="fila"><span>${b.textoVentas}</span><div class="barra"><i style="width:${(b.ventas / maximo * 100).toFixed(1)}%;background:#2a78d6"></i></div><span class="valor">${pesos(b.ventas)}</span></div>
       <div class="fila"><span>${b.textoPagos}</span><div class="barra"><i style="width:${(b.pagos / maximo * 100).toFixed(1)}%;background:#eb6834"></i></div><span class="valor">${pesos(b.pagos)}</span></div>
-      <div class="pie"><span>Ventas − pagos: <b class="${diferencia < 0 ? 'negativo' : 'positivo'}">${diferencia > 0 ? '+' : ''}${pesos(diferencia)}</b></span>
-        <span style="color:var(--suave)">Pagos: ${porcentaje}</span></div>
+      ${tieneGastos ? `<div class="fila"><span>${b.textoGastos}</span><div class="barra"><i style="width:${(gastos / maximo * 100).toFixed(1)}%;background:#d62828"></i></div><span class="valor">${pesos(gastos)}</span></div>` : ''}
+      <div class="pie"><span>${tieneGastos ? 'Ventas − pagos − gastos' : 'Ventas − pagos'}: <b class="${diferencia < 0 ? 'negativo' : 'positivo'}">${diferencia > 0 ? '+' : ''}${pesos(diferencia)}</b></span>
+        <span style="color:var(--suave)">${tieneGastos ? 'Pagos + gastos' : 'Pagos'}: ${porcentaje}</span></div>
     </div>`;
   }).join('');
   const sinCategoria = pagosMes.filter(p => p.categoria !== 'PUCHOS' && p.categoria !== 'VARIOS');
