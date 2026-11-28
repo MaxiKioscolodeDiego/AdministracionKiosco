@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maxi Kiosco lo de Diego</title>
+<title>Kiosco</title>
 <style>
   :root {
     --fondo: #f4f6fb;
@@ -177,6 +177,12 @@
   .boton.secundario:hover { background: #f3f5fa; }
   .boton.chico { padding: 5px 10px; font-size: 13px; font-weight: 500; }
   .boton.peligro { background: #fff; color: var(--rojo); border: 1px solid #f4b4b4; }
+  a.boton { display: inline-block; text-decoration: none; text-align: center; }
+  .fila-usuario { display: grid; grid-template-columns: 1.4fr 1fr 1.2fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+  .fila-usuario label { font-size: 12px; }
+  @media (max-width: 640px) { .fila-usuario { grid-template-columns: 1fr 1fr; } }
+  .aviso-claves { background: var(--amarillo-claro); border-left: 4px solid var(--amarillo); padding: 10px 12px; border-radius: 8px; margin: 0 0 12px; font-size: 14px; }
+  .vista-logo { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; border: 1px solid var(--borde); background: #fff; }
   .enlace { background: none; border: 0; color: var(--primario); cursor: pointer; font: inherit; font-size: 13px; padding: 0; text-decoration: underline; }
 
   .calculo {
@@ -293,7 +299,7 @@
   <div class="franja"></div>
   <div class="marca">
     <div class="logo">🏪</div>
-    <div class="nombre">Maxi Kiosco<small>lo de Diego</small></div>
+    <div class="nombre" id="nombreNegocio">Kiosco</div>
   </div>
   <nav id="pestanias">
     <button data-roles="admin" data-vista="resumen" class="activa" title="Resumen"><span class="icono">📊</span><span class="texto-menu">Resumen</span></button>
@@ -317,7 +323,7 @@
 <div class="contenido">
 <div class="barra-superior">
   <button class="boton-icono" id="botonMenu" title="Mostrar / ocultar menú" aria-label="Menú">☰</button>
-  <h1 id="tituloSeccion">🏪 Maxi Kiosco lo de Diego</h1>
+  <h1 id="tituloSeccion">🏪</h1>
   <select id="filtroMes" title="Mes a mostrar" data-roles="admin" class="solo-sesion"></select>
   <button class="boton-icono solo-sesion" id="botonRecargar" title="Volver a leer la planilla" data-roles="admin">⟳</button>
   <button class="boton-retiro solo-sesion" id="botonRetiro">🚪 Me retiro</button>
@@ -539,12 +545,50 @@
   <!-- ═════════════ ACCESOS ═════════════ -->
   <section class="vista" id="vista-accesos">
     <div class="tarjeta">
+      <h2>Claves de acceso</h2>
+      <div id="notaClaves" class="nota" style="margin:-6px 0 12px">Cargando…</div>
+      <form id="formClaves" autocomplete="off">
+        <h3>Gerente y empleados</h3>
+        <div id="listaUsuarios"></div>
+        <p style="margin:4px 0 14px"><button type="button" class="boton secundario chico" id="botonAgregarUsuario">+ Agregar persona</button></p>
+        <h3>Administración</h3>
+        <div class="campos">
+          <label>Nombre con el que queda registrado <input name="nombreAdmin" maxlength="40"></label>
+          <label>Nueva clave de administración <input name="claveAdminNueva" type="password" autocomplete="new-password" placeholder="Vacío = no se cambia"></label>
+          <label>Repetí la nueva clave <input name="claveAdminRepetida" type="password" autocomplete="new-password"></label>
+        </div>
+        <div class="acciones"><button class="boton" type="submit">Guardar claves</button></div>
+      </form>
+    </div>
+    <div class="tarjeta">
+      <h2>Datos del negocio</h2>
+      <p class="nota" style="margin:-6px 0 12px">Se ven en el menú, en la pantalla de ingreso y en la pestaña del navegador.</p>
+      <form id="formNegocio" autocomplete="off">
+        <div class="campos" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <label>Nombre <input name="nombre" maxlength="40" placeholder="Ej: Maxi Kiosco"></label>
+          <label>Segunda línea (opcional) <input name="subtitulo" maxlength="40" placeholder="Ej: lo de Diego"></label>
+          <label style="grid-column:1/-1">Logo: link de la imagen (sirve el link "compartir" de Google Drive)
+            <input name="logo" placeholder="https://drive.google.com/file/d/…/view?usp=sharing"></label>
+        </div>
+        <p class="nota">La imagen de Drive tiene que estar compartida como "Cualquier persona con el enlace".</p>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+          <img id="vistaLogo" class="vista-logo oculto" alt="Vista previa del logo">
+          <div class="acciones" style="margin:0"><button class="boton" type="submit">Guardar datos del negocio</button></div>
+        </div>
+      </form>
+    </div>
+    <div class="tarjeta">
       <h2>Equipos autorizados para la caja</h2>
       <p class="nota" style="margin:-6px 0 12px">
-        La página de caja (gerente y empleado) solo funciona en estos equipos. Para autorizar uno nuevo, abrí <b>caja.html</b>
-        en ese equipo y poné tu clave de administración. Si quitás un equipo, deja de funcionar al instante.
+        El gerente y los empleados solo pueden entrar desde estos equipos. Para autorizar uno nuevo, abrí la app en ese equipo,
+        ingresá la clave del gerente o del empleado y, cuando la pida, poné tu clave de administración. Si quitás un equipo, deja de funcionar al instante.
       </p>
       <div class="tabla-contenedor" id="tablaEquipos"></div>
+    </div>
+    <div class="tarjeta">
+      <h2>Archivo de ventas</h2>
+      <div id="estadoArchivo" class="nota">Cargando…</div>
+      <div class="acciones"><button class="boton secundario" type="button" id="botonArchivar">Archivar ahora</button></div>
     </div>
   </section>
 
@@ -843,12 +887,17 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v10';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
-// LOGO: pegá entre las comillas la dirección de la imagen (ej: 'https://i.imgur.com/abc123.png'
-// o, si subís la imagen al mismo repo de GitHub, solo su nombre: 'logo.png'). Vacío = 🏪
+const VERSION_APP = '28/11 · v11';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+// Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
+const NOMBRE_NEGOCIO = 'Maxi Kiosco';
+const SUBTITULO_NEGOCIO = 'lo de Diego';
 const LOGO_URL = 'https://lh3.googleusercontent.com/d/13H2ZymQOD70VP_tugRwiwQX-tWbB591d';
 
 const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLwyjLFbGk4QnTxeLxgFJVSXBfmmfqxmC3zp2pgQk77JPttnw/exec';
+
+// Versión sin GitHub: la página la muestra Apps Script y habla con él por google.script.run (no usa URL_API)
+const URL_APP_SCRIPT = '';
+const MODO_APPS_SCRIPT = !!(window.google && google.script && google.script.run);
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
 
@@ -860,14 +909,18 @@ function esAdmin() { return sesion && sesion.rol === 'admin'; }
    COMUNICACIÓN CON GOOGLE SHEETS
    ══════════════════════════════════════════════════════════════ */
 async function llamarApi(accion, parametros = {}) {
-  if (!URL_API) throw new Error('Falta pegar la URL de Apps Script en URL_API (index.html)');
-  // text/plain evita el "preflight" CORS, que Apps Script no responde
-  const respuesta = await fetch(URL_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ accion, equipo: leerLocal('kiosco_equipo'), sesion: sesion && sesion.sesion, ...parametros })
-  });
-  const json = await respuesta.json();
+  const cuerpo = JSON.stringify({ accion, equipo: leerLocal('kiosco_equipo'), sesion: sesion && sesion.sesion, ...parametros });
+  let json;
+  if (MODO_APPS_SCRIPT) {
+    // Sin GitHub: llama directo a la función apiPagina del script
+    const texto = await new Promise((ok, falla) => google.script.run.withSuccessHandler(ok).withFailureHandler(falla).apiPagina(cuerpo));
+    json = JSON.parse(texto);
+  } else {
+    if (!URL_API) throw new Error('Falta pegar la URL de Apps Script en URL_API (index.html)');
+    // text/plain evita el "preflight" CORS, que Apps Script no responde
+    const respuesta = await fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: cuerpo });
+    json = await respuesta.json();
+  }
   if (json.codigo === 'EQUIPO') { guardarLocal('kiosco_equipo', null); mostrarPantalla('equipo'); throw new Error(json.error); }
   if (json.codigo === 'SESION') { cerrarSesionLocal('La sesión venció: ingresá tu clave de nuevo.'); throw new Error(json.error); }
   if (!json.ok) throw new Error(json.error || 'Error desconocido');
@@ -1954,20 +2007,47 @@ function dibujarVentasHoy() {
 const NOMBRE_ROLES = { admin: 'Administración', gerente: 'Gerente', empleado: 'Empleado' };
 
 // Pone el logo (si hay LOGO_URL) en el menú, en la pantalla de ingreso y en la pestaña del navegador
-function ponerLogo() {
-  if (!LOGO_URL) return;
+/* Nombre y logo del negocio: los de Accesos (si se cargaron) o los de arriba por defecto */
+let marca = { nombre: NOMBRE_NEGOCIO, subtitulo: SUBTITULO_NEGOCIO, logo: LOGO_URL };
+
+function textoMarca() { return [marca.nombre, marca.subtitulo].filter(Boolean).join(' '); }
+
+function aplicarMarca(negocio) {
+  negocio = negocio || {};
+  marca = negocio.nombre
+    ? { nombre: negocio.nombre, subtitulo: negocio.subtitulo || '', logo: negocio.logo || LOGO_URL }
+    : { nombre: NOMBRE_NEGOCIO, subtitulo: SUBTITULO_NEGOCIO, logo: negocio.logo || LOGO_URL };
+  document.getElementById('nombreNegocio').innerHTML = escapar(marca.nombre) + (marca.subtitulo ? `<small>${escapar(marca.subtitulo)}</small>` : '');
+  document.title = textoMarca() || 'Kiosco';
+  if (!sesion || document.body.classList.contains('sin-menu')) document.getElementById('tituloSeccion').textContent = '🏪 ' + textoMarca();
+  ponerLogo(marca.logo);
+}
+
+function ponerLogo(url) {
+  const logoMenu = document.querySelector('.marca .logo');
+  const logoIngreso = document.getElementById('logoIngreso');
+  if (!url) { logoMenu.textContent = '🏪'; logoIngreso.classList.add('oculto'); return; }
   const prueba = new Image();
   prueba.onload = () => {
-    document.querySelector('.marca .logo').innerHTML = `<img src="${escapar(LOGO_URL)}" alt="Logo">`;
-    const logoIngreso = document.getElementById('logoIngreso');
-    logoIngreso.src = LOGO_URL;
+    if (marca.logo !== url) return;   // mientras cargaba, se cambió por otro
+    logoMenu.innerHTML = `<img src="${escapar(url)}" alt="Logo">`;
+    logoIngreso.src = url;
     logoIngreso.classList.remove('oculto');
     let icono = document.querySelector('link[rel=icon]');
     if (!icono) { icono = document.createElement('link'); icono.rel = 'icon'; document.head.appendChild(icono); }
-    icono.href = LOGO_URL;
+    icono.href = url;
   };
-  prueba.onerror = () => console.warn('No se pudo cargar el logo: ' + LOGO_URL);   // si falla, queda el 🏪
-  prueba.src = LOGO_URL;
+  prueba.onerror = () => console.warn('No se pudo cargar el logo: ' + url);   // si falla, queda el 🏪
+  prueba.src = url;
+}
+
+async function cargarMarca() {
+  aplicarMarca(leerLocal('kiosco_marca'));   // lo último conocido, para que no "salte"
+  try {
+    const r = await llamarApi('datosPublicos');
+    guardarLocal('kiosco_marca', r.negocio);
+    aplicarMarca(r.negocio);
+  } catch (e) { console.warn('No se pudo leer el nombre del negocio: ' + e.message); }
 }
 
 function mostrarPantalla(cual) {
@@ -1979,7 +2059,7 @@ function mostrarPantalla(cual) {
   if (!enApp) {
     document.querySelectorAll('.vista').forEach(v => v.classList.remove('activa'));
     document.getElementById('cargando').classList.add('oculto');
-    document.getElementById('tituloSeccion').textContent = '🏪 Maxi Kiosco lo de Diego';
+    document.getElementById('tituloSeccion').textContent = '🏪 ' + textoMarca();
   }
   if (cual === 'ingreso') setTimeout(() => document.querySelector('#formIngreso [name=clave]').focus(), 50);
 }
@@ -1990,6 +2070,18 @@ function sesionVigente() { return sesion && sesion.sesion && sesion.vence > Date
 function cerrarSesionLocal(mensaje) {
   sesion = null;
   guardarLocal('kiosco_sesion', null);
+  if (MODO_APPS_SCRIPT) {
+    // Sin GitHub la página no se puede recargar desde adentro: se borra todo lo que había en pantalla
+    // y el botón vuelve a abrir la app desde cero (un link con target="_top", como pide Google).
+    document.body.className = 'sin-menu';
+    document.body.innerHTML = `<main><section class="tarjeta centrado">
+      ${marca.logo ? `<img class="logo-ingreso" src="${escapar(marca.logo)}" alt="Logo">` : ''}
+      <h2>Sesión cerrada</h2>
+      <p class="nota">${mensaje || 'Saliste de la app.'}</p>
+      <div class="acciones"><a class="boton grande" href="${escapar(URL_APP_SCRIPT)}" target="_top">Ingresar de nuevo</a></div>
+    </section></main>`;
+    return;
+  }
   if (mensaje) { try { sessionStorage.setItem('kiosco_mensaje_ingreso', mensaje); } catch (e) {} }
   location.reload();
 }
@@ -2541,6 +2633,132 @@ function dibujarGrafico() {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   ACCESOS: CLAVES, DATOS DEL NEGOCIO Y ARCHIVO DE VENTAS
+   ══════════════════════════════════════════════════════════════ */
+let configAccesos = { usuarios: [] };
+
+async function cargarAccesos() {
+  try {
+    configAccesos = await llamarApi('leerConfiguracion');
+    dibujarClaves();
+    const f = document.getElementById('formNegocio').elements;
+    f.nombre.value = configAccesos.negocio.nombre || '';
+    f.subtitulo.value = configAccesos.negocio.subtitulo || '';
+    f.logo.value = configAccesos.negocio.logo || '';
+    mostrarVistaLogo(configAccesos.negocio.logo || '');
+  } catch (e) {
+    document.getElementById('notaClaves').textContent = 'No se pudieron leer las claves: ' + e.message;
+  }
+  try { dibujarEstadoArchivo(await llamarApi('estadoArchivo')); }
+  catch (e) { document.getElementById('estadoArchivo').textContent = 'No se pudo leer: ' + e.message; }
+}
+
+function dibujarClaves() {
+  const nota = document.getElementById('notaClaves');
+  if (configAccesos.clavesIniciales) {
+    nota.innerHTML = '<div class="aviso-claves">⚠️ Estás usando las claves de ejemplo del código. Cambialas y guardá.</div>';
+  } else if (!configAccesos.guardada) {
+    nota.innerHTML = '<div class="aviso-claves">Por ahora valen las claves escritas en el código. Tocá <b>Guardar claves</b> una vez: ' +
+      'quedan guardadas en Google y ya no hace falta volver a escribirlas cuando pegues una versión nueva del código.</div>';
+  } else {
+    nota.textContent = 'Cada persona entra con su clave, y la clave decide qué ve. Si cambiás o quitás la clave de alguien, tiene que volver a ingresar.';
+  }
+  document.getElementById('formClaves').elements.nombreAdmin.value = configAccesos.nombreAdmin || '';
+  dibujarUsuarios();
+}
+
+function dibujarUsuarios() {
+  const lista = configAccesos.usuarios || [];
+  document.getElementById('listaUsuarios').innerHTML = lista.length ? lista.map((u, i) => `<div class="fila-usuario">
+      <label>Nombre <input class="u-nombre" value="${escapar(u.nombre)}" maxlength="40" required></label>
+      <label>Ve la versión de
+        <select class="u-rol"><option value="gerente"${u.rol === 'gerente' ? ' selected' : ''}>Gerente</option>
+        <option value="empleado"${u.rol === 'empleado' ? ' selected' : ''}>Empleado</option></select></label>
+      <label>Clave <input class="u-clave" value="${escapar(u.clave)}" minlength="4" maxlength="60" required autocomplete="off"></label>
+      <button type="button" class="boton peligro chico" data-quitar-usuario="${i}" title="Quitar">Quitar</button>
+    </div>`).join('') : '<p class="vacio">No hay gerente ni empleados cargados: solo entra administración.</p>';
+}
+
+function leerFilasUsuarios() {
+  return Array.from(document.querySelectorAll('#listaUsuarios .fila-usuario')).map(fila => ({
+    nombre: fila.querySelector('.u-nombre').value.trim(),
+    rol: fila.querySelector('.u-rol').value,
+    clave: fila.querySelector('.u-clave').value.trim()
+  }));
+}
+
+async function guardarClaves(evento) {
+  evento.preventDefault();
+  const form = evento.target;
+  const nueva = form.elements.claveAdminNueva.value.trim();
+  if (nueva !== form.elements.claveAdminRepetida.value.trim()) return mostrarAviso('Las dos claves de administración no coinciden', true);
+  const datosEnvio = { usuarios: leerFilasUsuarios(), nombreAdmin: form.elements.nombreAdmin.value.trim() };
+  if (nueva) datosEnvio.claveAdminNueva = nueva;
+  const boton = form.querySelector('button[type=submit]');
+  boton.disabled = true;
+  try {
+    configAccesos = await llamarApi('guardarConfiguracion', { datos: datosEnvio });
+    form.elements.claveAdminNueva.value = '';
+    form.elements.claveAdminRepetida.value = '';
+    dibujarClaves();
+    mostrarAviso(nueva ? 'Claves guardadas. Desde ahora entrás con la nueva clave de administración.' : 'Claves guardadas');
+  } catch (e) { mostrarAviso(e.message, true); }
+  finally { boton.disabled = false; }
+}
+
+/* Igual que en el servidor: el link "compartir" de Drive se convierte en link directo a la imagen */
+function linkDeImagenLocal(texto) {
+  texto = String(texto || '').trim();
+  const drive = texto.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:.*&)?id=)([\w-]{20,})/);
+  return drive ? 'https://lh3.googleusercontent.com/d/' + drive[1] : texto;
+}
+
+function mostrarVistaLogo(url) {
+  const img = document.getElementById('vistaLogo');
+  if (!/^https:\/\//.test(url || '')) { img.classList.add('oculto'); return; }
+  img.onload = () => img.classList.remove('oculto');
+  img.onerror = () => { img.classList.add('oculto'); mostrarAviso('No se pudo ver la imagen del logo: revisá que el link sea público', true); };
+  img.src = url;
+}
+
+async function guardarNegocio(evento) {
+  evento.preventDefault();
+  const f = evento.target.elements;
+  const boton = evento.target.querySelector('button[type=submit]');
+  boton.disabled = true;
+  try {
+    configAccesos = await llamarApi('guardarConfiguracion', { datos: { negocio: { nombre: f.nombre.value, subtitulo: f.subtitulo.value, logo: f.logo.value } } });
+    f.logo.value = configAccesos.negocio.logo;
+    guardarLocal('kiosco_marca', configAccesos.negocio);
+    aplicarMarca(configAccesos.negocio);
+    mostrarVistaLogo(configAccesos.negocio.logo);
+    mostrarAviso('Datos del negocio guardados');
+  } catch (e) { mostrarAviso(e.message, true); }
+  finally { boton.disabled = false; }
+}
+
+function dibujarEstadoArchivo(e) {
+  const corte = fechaLinda(e.corte);
+  document.getElementById('estadoArchivo').innerHTML = `
+    <p>La hoja <b>Ventas</b> tiene <b>${e.filasVentas.toLocaleString('es-AR')}</b> filas. Guarda el mes actual y los ${e.meses} anteriores;
+    las ventas de antes del <b>${corte}</b> que ya entraron en un cierre de caja se pasan solas (una vez por día) a la hoja
+    <b>Archivo ventas</b> del año, en la misma planilla. Así la planilla no se pone lenta, y los meses viejos se siguen viendo eligiéndolos arriba.</p>
+    <p>${e.hojas.length ? 'Hojas de archivo: ' + e.hojas.map(escapar).join(', ') + '.' : 'Todavía no hay nada archivado.'}
+    ${e.ultimoArchivado ? ' Última revisión: ' + fechaLinda(e.ultimoArchivado) + '.' : ''}</p>`;
+}
+
+async function archivarAhora() {
+  const boton = document.getElementById('botonArchivar');
+  boton.disabled = true;
+  try {
+    const r = await llamarApi('archivarAhora');
+    mostrarAviso(r.archivadas ? `Se archivaron ${r.archivadas} ventas` : 'No había ventas para archivar');
+    dibujarEstadoArchivo(await llamarApi('estadoArchivo'));
+  } catch (e) { mostrarAviso(e.message, true); }
+  finally { boton.disabled = false; }
+}
+
+/* ══════════════════════════════════════════════════════════════
    NAVEGACIÓN Y DIBUJO GENERAL
    ══════════════════════════════════════════════════════════════ */
 function cambiarVista(nombre) {
@@ -2555,6 +2773,7 @@ function cambiarVista(nombre) {
   window.scrollTo(0, 0);
   if (nombre === 'graficos' && esAdmin()) cargarGraficos();
   if (nombre === 'caja') cargarResumenCaja();
+  if (nombre === 'accesos' && esAdmin()) cargarAccesos();
 }
 
 // ☰: en compu achica/agranda la columna (y lo recuerda); en el celular la despliega
@@ -2690,7 +2909,7 @@ function iniciar() {
 
   // Versión y errores: si algo falla, se avisa en pantalla en vez de "no hacer nada"
   document.getElementById('versionApp').textContent = 'Versión ' + VERSION_APP;
-  ponerLogo();
+  cargarMarca();
   document.getElementById('versionIngreso').textContent = 'Versión ' + VERSION_APP;
   window.addEventListener('error', e => mostrarAviso('Algo falló: ' + e.message + '. Probá recargar con Ctrl+F5.', true));
   window.addEventListener('unhandledrejection', e => mostrarAviso('Algo falló: ' + ((e.reason && e.reason.message) || e.reason) + '. Probá recargar con Ctrl+F5.', true));
@@ -2707,6 +2926,25 @@ function iniciar() {
   setInterval(() => { if (sesion && !sesionVigente()) cerrarSesionLocal('Nuevo día: ingresá tu clave.'); }, 30000);
 
   document.getElementById('botonRecargar').addEventListener('click', cargarTodo);
+  // Accesos: claves, datos del negocio y archivo
+  document.getElementById('formClaves').addEventListener('submit', guardarClaves);
+  document.getElementById('botonAgregarUsuario').addEventListener('click', () => {
+    configAccesos.usuarios = leerFilasUsuarios().concat([{ nombre: '', rol: 'empleado', clave: '' }]);
+    dibujarUsuarios();
+    const filas = document.querySelectorAll('#listaUsuarios .fila-usuario');
+    filas[filas.length - 1].querySelector('.u-nombre').focus();
+  });
+  document.getElementById('listaUsuarios').addEventListener('click', e => {
+    const boton = e.target.closest('[data-quitar-usuario]');
+    if (!boton) return;
+    const lista = leerFilasUsuarios();
+    lista.splice(Number(boton.dataset.quitarUsuario), 1);
+    configAccesos.usuarios = lista;
+    dibujarUsuarios();
+  });
+  document.getElementById('formNegocio').addEventListener('submit', guardarNegocio);
+  document.getElementById('formNegocio').elements.logo.addEventListener('change', e => mostrarVistaLogo(linkDeImagenLocal(e.target.value)));
+  document.getElementById('botonArchivar').addEventListener('click', archivarAhora);
   iniciarSegunEstado();
 }
 
