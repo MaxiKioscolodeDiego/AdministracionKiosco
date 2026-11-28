@@ -814,6 +814,7 @@
     </div>
     <div class="tarjeta">
       <h3>Proveedores</h3>
+      <div id="faltantesAgenda"></div>
       <div class="tabla-contenedor" id="tablaProveedores"></div>
     </div>
   </section>
@@ -842,7 +843,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v9';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+const VERSION_APP = '28/11 · v10';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
 // LOGO: pegá entre las comillas la dirección de la imagen (ej: 'https://i.imgur.com/abc123.png'
 // o, si subís la imagen al mismo repo de GitHub, solo su nombre: 'logo.png'). Vacío = 🏪
 const LOGO_URL = 'https://lh3.googleusercontent.com/d/13H2ZymQOD70VP_tugRwiwQX-tWbB591d';
@@ -1018,6 +1019,11 @@ async function guardarFormulario(evento) {
         datos.palabras = recibido.palabras || datos.palabras;
         datos.ingresosStock = recibido.ingresosStock || datos.ingresosStock;
       }
+    }
+    // Deuda o pago: el servidor agrega el proveedor a la agenda si no estaba
+    if ((def.tipo === 'deudas' || def.tipo === 'pagos') && proveedoresFueraDeAgenda().length + datos.proveedores.filter(p => !p.categoria).length) {
+      const recibido = await llamarApi('listarTodo');
+      datos.proveedores = recibido.proveedores || datos.proveedores;
     }
     limpiarFormulario(idForm);
     dibujarTodo();
@@ -1453,7 +1459,45 @@ function enlaceWhatsapp(telefono) {
   return `https://wa.me/${digitos}`;
 }
 
+// Proveedores que aparecen en deudas o pagos pero no están en la agenda
+function proveedoresFueraDeAgenda() {
+  const enAgenda = new Set(datos.proveedores.map(p => claveProveedor(p.nombre)));
+  const faltan = new Map();
+  [...datos.deudas.map(d => d.proveedor), ...datos.pagos.map(p => p.proveedor)].forEach(n => {
+    const k = claveProveedor(n);
+    if (k && !enAgenda.has(k) && !faltan.has(k)) faltan.set(k, String(n).trim().replace(/\s+/g, ' '));
+  });
+  return [...faltan.values()].sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+async function agregarFaltantesAgenda() {
+  const nombres = proveedoresFueraDeAgenda();
+  if (!nombres.length) return;
+  const boton = document.getElementById('botonFaltantesAgenda');
+  boton.disabled = true;
+  boton.textContent = 'Agregando…';
+  try {
+    for (const nombre of nombres) {
+      const creado = await llamarApi('crear', { tipo: 'proveedores', datos: { nombre, categoria: categoriaDeProveedor(nombre) } });
+      datos.proveedores.push(creado);
+    }
+    mostrarAviso(`Se agregaron ${nombres.length} proveedor(es) a la agenda`);
+  } catch (e) {
+    mostrarAviso('No se pudieron agregar todos: ' + e.message, true);
+  }
+  dibujarTodo();
+}
+
 function dibujarAgenda() {
+  const faltantes = proveedoresFueraDeAgenda();
+  document.getElementById('faltantesAgenda').innerHTML = faltantes.length ? `
+    <div class="tarjeta" style="border-left:5px solid var(--amarillo);background:var(--amarillo-claro);margin-bottom:12px;padding:12px 16px">
+      <b>${faltantes.length} proveedor(es) con deudas o pagos no están en la agenda:</b> ${faltantes.map(escapar).join(', ')}.
+      <div class="acciones" style="margin-top:8px"><button class="boton chico" id="botonFaltantesAgenda">Agregarlos a la agenda</button></div>
+      <p class="nota" style="margin:6px 0 0">Se agregan con la categoría de su último pago (si tienen). Después podés completarles teléfono, días de visita, etc.</p>
+    </div>` : '';
+  const botonFaltantes = document.getElementById('botonFaltantesAgenda');
+  if (botonFaltantes) botonFaltantes.addEventListener('click', agregarFaltantesAgenda);
   const lista = [...datos.proveedores].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const contenedor = document.getElementById('tablaProveedores');
   if (!lista.length) { contenedor.innerHTML = '<p class="vacio">Agregá tus proveedores para tenerlos a mano (también aparecen como sugerencia al cargar deudas y pagos).</p>'; return; }
