@@ -45,7 +45,9 @@
   }
   .lateral .franja { height: 5px; flex-shrink: 0; background: linear-gradient(90deg, var(--amarillo) 0 33.3%, var(--rojo) 33.3% 66.6%, #3b82f6 66.6%); }
   .marca { display: flex; align-items: center; gap: 12px; padding: 18px 16px 16px; white-space: nowrap; }
-  .marca .logo { width: 38px; height: 38px; border-radius: 10px; background: var(--amarillo); display: grid; place-items: center; font-size: 20px; flex-shrink: 0; }
+  .marca .logo { width: 38px; height: 38px; border-radius: 10px; background: var(--amarillo); display: grid; place-items: center; font-size: 20px; flex-shrink: 0; overflow: hidden; }
+  .marca .logo img { width: 100%; height: 100%; object-fit: cover; }
+  .logo-ingreso { display: block; width: 96px; height: 96px; object-fit: contain; margin: 0 auto 12px; border-radius: 16px; }
   .marca .nombre { font-weight: 800; font-size: 16px; line-height: 1.15; }
   .marca .nombre small { display: block; font-weight: 600; font-size: 13px; color: var(--amarillo); }
   #pestanias { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; overflow-y: auto; flex: 1; }
@@ -338,6 +340,7 @@
 
   <!-- ═════════════ INGRESO CON CLAVE ═════════════ -->
   <section id="pantallaIngreso" class="tarjeta centrado oculto">
+    <img id="logoIngreso" class="logo-ingreso oculto" alt="Logo">
     <h2>Ingresá tu clave</h2>
     <p class="nota" id="textoIngreso">Hay que ingresarla todos los días a partir de las 8.</p>
     <p class="nota" id="versionIngreso" style="opacity:.6;font-size:12px;margin-top:14px"></p>
@@ -828,7 +831,11 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v6';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+const VERSION_APP = '28/11 · v7';   // se ve abajo en el menú: sirve para confirmar que GitHub ya tiene la última
+// LOGO: pegá entre las comillas la dirección de la imagen (ej: 'https://i.imgur.com/abc123.png'
+// o, si subís la imagen al mismo repo de GitHub, solo su nombre: 'logo.png'). Vacío = 🏪
+const LOGO_URL = '';
+
 const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLwyjLFbGk4QnTxeLxgFJVSXBfmmfqxmC3zp2pgQk77JPttnw/exec';
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
@@ -1826,6 +1833,23 @@ function dibujarVentasHoy() {
    ══════════════════════════════════════════════════════════════ */
 const NOMBRE_ROLES = { admin: 'Administración', gerente: 'Gerente', empleado: 'Empleado' };
 
+// Pone el logo (si hay LOGO_URL) en el menú, en la pantalla de ingreso y en la pestaña del navegador
+function ponerLogo() {
+  if (!LOGO_URL) return;
+  const prueba = new Image();
+  prueba.onload = () => {
+    document.querySelector('.marca .logo').innerHTML = `<img src="${escapar(LOGO_URL)}" alt="Logo">`;
+    const logoIngreso = document.getElementById('logoIngreso');
+    logoIngreso.src = LOGO_URL;
+    logoIngreso.classList.remove('oculto');
+    let icono = document.querySelector('link[rel=icon]');
+    if (!icono) { icono = document.createElement('link'); icono.rel = 'icon'; document.head.appendChild(icono); }
+    icono.href = LOGO_URL;
+  };
+  prueba.onerror = () => console.warn('No se pudo cargar el logo: ' + LOGO_URL);   // si falla, queda el 🏪
+  prueba.src = LOGO_URL;
+}
+
 function mostrarPantalla(cual) {
   document.getElementById('pantallaEquipo').classList.toggle('oculto', cual !== 'equipo');
   document.getElementById('pantallaIngreso').classList.toggle('oculto', cual !== 'ingreso');
@@ -2531,6 +2555,7 @@ function iniciar() {
 
   // Versión y errores: si algo falla, se avisa en pantalla en vez de "no hacer nada"
   document.getElementById('versionApp').textContent = 'Versión ' + VERSION_APP;
+  ponerLogo();
   document.getElementById('versionIngreso').textContent = 'Versión ' + VERSION_APP;
   window.addEventListener('error', e => mostrarAviso('Algo falló: ' + e.message + '. Probá recargar con Ctrl+F5.', true));
   window.addEventListener('unhandledrejection', e => mostrarAviso('Algo falló: ' + ((e.reason && e.reason.message) || e.reason) + '. Probá recargar con Ctrl+F5.', true));
