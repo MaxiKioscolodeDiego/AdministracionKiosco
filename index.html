@@ -4,6 +4,26 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiosco</title>
+<script>
+/* Si la página no llega a arrancar (por ejemplo, porque el código quedó pegado incompleto), lo dice en pantalla */
+window.__erroresInicio = [];
+window.addEventListener('error', function (e) { window.__erroresInicio.push((e.message || 'Error') + (e.lineno ? ' (línea ' + e.lineno + ')' : '')); });
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    if (window.__appIniciada) return;
+    var caja = document.createElement('div');
+    caja.style.cssText = 'margin:20px;padding:16px;border-radius:10px;background:#fde2e2;color:#7a1010;font:15px system-ui,sans-serif;line-height:1.5';
+    var titulo = document.createElement('b'); titulo.textContent = 'La app no pudo arrancar.';
+    var detalle = document.createElement('div');
+    detalle.textContent = window.__erroresInicio.length ? 'Error: ' + window.__erroresInicio.join(' · ')
+      : 'Puede ser que el código de la página haya quedado incompleto.';
+    var ayuda = document.createElement('div'); ayuda.style.marginTop = '8px';
+    ayuda.textContent = 'Revisá que el archivo de la página se haya pegado completo: la última línea tiene que ser </html>.';
+    caja.appendChild(titulo); caja.appendChild(detalle); caja.appendChild(ayuda);
+    document.body.appendChild(caja);
+  }, 2000);
+});
+</script>
 <style>
   :root {
     --fondo: #f4f6fb;
@@ -137,6 +157,14 @@
     .contenido, body.lateral-cerrado .contenido { margin-left: 0; }
     .barra-superior { padding: 10px 12px; }
   }
+  /* Celulares angostos: que la barra de arriba entre sin correr la página de costado */
+  @media (max-width: 480px) {
+    .barra-superior { gap: 6px; padding: 8px 8px; }
+    .barra-superior h1 { font-size: 16px; }
+    .barra-superior #filtroMes { max-width: 118px; font-size: 13px; padding: 6px 4px; }
+    .boton-icono { padding: 7px 9px; }
+    .boton-retiro { padding: 8px 10px; font-size: 14px; }
+  }
   main { max-width: 1150px; margin: 0 auto; padding: 16px; }
   .vista { display: none; }
   .vista.activa { display: block; }
@@ -182,6 +210,7 @@
   .fila-usuario label { font-size: 12px; }
   @media (max-width: 640px) { .fila-usuario { grid-template-columns: 1fr 1fr; } }
   .aviso-claves { background: var(--amarillo-claro); border-left: 4px solid var(--amarillo); padding: 10px 12px; border-radius: 8px; margin: 0 0 12px; font-size: 14px; }
+  .campo-link { width: 100%; font-size: 13px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; background: #f7f8fb; }
   .vista-logo { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; border: 1px solid var(--borde); background: #fff; }
   .enlace { background: none; border: 0; color: var(--primario); cursor: pointer; font: inherit; font-size: 13px; padding: 0; text-decoration: underline; }
 
@@ -347,11 +376,39 @@
     </form>
   </section>
 
+  <!-- ═════════════ ELEGIR O CREAR KIOSCO (solo con varios kioscos) ═════════════ -->
+  <section id="pantallaKiosco" class="tarjeta centrado oculto">
+    <h2>🏪 Entrá a tu kiosco</h2>
+    <form id="formKiosco" autocomplete="off">
+      <input name="codigo" placeholder="Código del kiosco" required class="clave-grande" autocapitalize="none" spellcheck="false">
+      <div id="errorKiosco" class="error-caja oculto"></div>
+      <div class="acciones"><button class="boton grande" type="submit">Continuar</button></div>
+    </form>
+    <p class="nota" id="lineaAlta">¿Todavía no tenés cuenta? <button type="button" class="enlace" id="botonMostrarAlta">Crear mi kiosco (prueba gratis)</button></p>
+    <form id="formAlta" class="oculto" autocomplete="off" style="text-align:left">
+      <h3>Crear mi kiosco</h3>
+      <div class="campos" style="grid-template-columns:1fr">
+        <label>Nombre del kiosco <input name="negocio" maxlength="40" required></label>
+        <label>Tu nombre <input name="responsable" maxlength="40" required></label>
+        <label>Email <input name="email" type="email" maxlength="80" required></label>
+        <label>Teléfono (opcional) <input name="telefono" maxlength="30" inputmode="tel"></label>
+        <label>Clave de administración (mínimo 4 caracteres) <input name="claveAdmin" type="password" minlength="4" maxlength="60" required autocomplete="new-password"></label>
+        <label>Repetí la clave <input name="claveRepetida" type="password" required autocomplete="new-password"></label>
+        <label id="campoCodigoAlta" class="oculto">Código de alta (te lo pasa quien te ofreció el sistema) <input name="codigoAlta"></label>
+      </div>
+      <div id="errorAlta" class="error-caja oculto"></div>
+      <div class="acciones"><button class="boton grande" type="submit">Crear mi kiosco</button></div>
+      <p class="nota"><button type="button" class="enlace" id="botonOcultarAlta">Ya tengo un kiosco</button></p>
+    </form>
+    <div id="altaLista" class="oculto" style="text-align:left"></div>
+  </section>
+
   <!-- ═════════════ INGRESO CON CLAVE ═════════════ -->
   <section id="pantallaIngreso" class="tarjeta centrado oculto">
     <img id="logoIngreso" class="logo-ingreso oculto" alt="Logo">
     <h2>Ingresá tu clave</h2>
     <p class="nota" id="textoIngreso">Hay que ingresarla todos los días a partir de las 8.</p>
+    <p class="nota oculto" id="lineaKiosco">Kiosco <b id="codigoKioscoIngreso"></b> · <button type="button" class="enlace" id="botonCambiarKiosco">Cambiar de kiosco</button></p>
     <p class="nota" id="versionIngreso" style="opacity:.6;font-size:12px;margin-top:14px"></p>
     <form id="formIngreso" autocomplete="off">
       <input name="clave" type="password" placeholder="Clave" required autofocus class="clave-grande" autocomplete="current-password">
@@ -544,6 +601,10 @@
 
   <!-- ═════════════ ACCESOS ═════════════ -->
   <section class="vista" id="vista-accesos">
+    <div class="tarjeta oculto" id="tarjetaCuenta">
+      <h2>Tu cuenta</h2>
+      <div id="datosCuenta"></div>
+    </div>
     <div class="tarjeta">
       <h2>Claves de acceso</h2>
       <div id="notaClaves" class="nota" style="margin:-6px 0 12px">Cargando…</div>
@@ -625,7 +686,7 @@
         <h3 style="margin:18px 0 4px">Contar la caja</h3>
         <p class="nota" style="margin:0 0 10px">Primero separá el monto que queda como caja inicial del próximo turno. Después contá todo el resto.</p>
         <div class="campos contar">
-          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" value="10000" required></label>
           <label>② Efectivo contado (el resto, sin lo separado) <input name="efectivoResto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2"></textarea></label>
         </div>
@@ -887,7 +948,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '28/11 · v11';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '02/12 · v12';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -898,18 +959,28 @@ const URL_API = 'https://script.google.com/macros/s/AKfycbynpbMwTvIYxZ3XzDKlKNLw
 // Versión sin GitHub: la página la muestra Apps Script y habla con él por google.script.run (no usa URL_API)
 const URL_APP_SCRIPT = '';
 const MODO_APPS_SCRIPT = !!(window.google && google.script && google.script.run);
+// Varios kioscos con una sola URL (solo en la versión sin GitHub): cada pedido dice de qué kiosco es
+const MODO_MULTI = false;
+const KIOSCO_URL = '';   // el código que vino en el link (?k=codigo)
+let kioscoActual = '';
+if (MODO_MULTI) {
+  try { kioscoActual = KIOSCO_URL || localStorage.getItem('kiosco_codigo') || ''; if (KIOSCO_URL) localStorage.setItem('kiosco_codigo', KIOSCO_URL); } catch (e) { kioscoActual = KIOSCO_URL; }
+}
 
 let sesion = leerLocal('kiosco_sesion');   // { sesion, rol: 'admin'|'gerente'|'empleado', nombre, vence }
 
-function leerLocal(clave) { try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; } }
-function guardarLocal(clave, valor) { try { valor === null ? localStorage.removeItem(clave) : localStorage.setItem(clave, JSON.stringify(valor)); } catch (e) {} }
+// Con varios kioscos, el equipo, la sesión y el nombre se guardan aparte para cada kiosco
+const CLAVES_POR_KIOSCO = ['kiosco_equipo', 'kiosco_sesion', 'kiosco_marca'];
+function claveLocal(clave) { return MODO_MULTI && CLAVES_POR_KIOSCO.includes(clave) ? clave + '@' + kioscoActual : clave; }
+function leerLocal(clave) { try { return JSON.parse(localStorage.getItem(claveLocal(clave))); } catch (e) { return null; } }
+function guardarLocal(clave, valor) { try { valor === null ? localStorage.removeItem(claveLocal(clave)) : localStorage.setItem(claveLocal(clave), JSON.stringify(valor)); } catch (e) {} }
 function esAdmin() { return sesion && sesion.rol === 'admin'; }
 
 /* ══════════════════════════════════════════════════════════════
    COMUNICACIÓN CON GOOGLE SHEETS
    ══════════════════════════════════════════════════════════════ */
 async function llamarApi(accion, parametros = {}) {
-  const cuerpo = JSON.stringify({ accion, equipo: leerLocal('kiosco_equipo'), sesion: sesion && sesion.sesion, ...parametros });
+  const cuerpo = JSON.stringify({ accion, kiosco: MODO_MULTI ? kioscoActual : undefined, equipo: leerLocal('kiosco_equipo'), sesion: sesion && sesion.sesion, ...parametros });
   let json;
   if (MODO_APPS_SCRIPT) {
     // Sin GitHub: llama directo a la función apiPagina del script
@@ -921,6 +992,8 @@ async function llamarApi(accion, parametros = {}) {
     const respuesta = await fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: cuerpo });
     json = await respuesta.json();
   }
+  if (json.codigo === 'SUSPENDIDO') { mostrarSuspendido(json.error, json.negocio); throw new Error(json.error); }
+  if (json.codigo === 'KIOSCO') { kioscoNoEncontrado(json.error); throw new Error(json.error); }
   if (json.codigo === 'EQUIPO') { guardarLocal('kiosco_equipo', null); mostrarPantalla('equipo'); throw new Error(json.error); }
   if (json.codigo === 'SESION') { cerrarSesionLocal('La sesión venció: ingresá tu clave de nuevo.'); throw new Error(json.error); }
   if (!json.ok) throw new Error(json.error || 'Error desconocido');
@@ -990,7 +1063,9 @@ function mostrarAviso(texto, esError = false) {
   const div = document.createElement('div');
   div.className = 'aviso' + (esError ? ' error' : '');
   div.textContent = texto;
-  document.getElementById('avisos').appendChild(div);
+  const caja = document.getElementById('avisos');
+  if (!caja) return;   // la pantalla ya se reemplazó (sesión cerrada o servicio suspendido)
+  caja.appendChild(div);
   setTimeout(() => div.remove(), esError ? 6000 : 2500);
 }
 
@@ -2053,6 +2128,11 @@ async function cargarMarca() {
 function mostrarPantalla(cual) {
   document.getElementById('pantallaEquipo').classList.toggle('oculto', cual !== 'equipo');
   document.getElementById('pantallaIngreso').classList.toggle('oculto', cual !== 'ingreso');
+  document.getElementById('pantallaKiosco').classList.toggle('oculto', cual !== 'kiosco');
+  if (MODO_MULTI) {
+    document.getElementById('lineaKiosco').classList.toggle('oculto', !kioscoActual);
+    document.getElementById('codigoKioscoIngreso').textContent = kioscoActual;
+  }
   const enApp = cual === 'app';
   document.body.classList.toggle('sin-menu', !enApp);
   document.body.classList.remove('menu-abierto');
@@ -2061,7 +2141,8 @@ function mostrarPantalla(cual) {
     document.getElementById('cargando').classList.add('oculto');
     document.getElementById('tituloSeccion').textContent = '🏪 ' + textoMarca();
   }
-  if (cual === 'ingreso') setTimeout(() => document.querySelector('#formIngreso [name=clave]').focus(), 50);
+  if (cual === 'ingreso') setTimeout(() => document.querySelector('#formIngreso [name=clave]')?.focus(), 50);
+  if (cual === 'kiosco') setTimeout(() => document.querySelector('#formKiosco [name=codigo]')?.focus(), 50);
 }
 
 function sesionVigente() { return sesion && sesion.sesion && sesion.vence > Date.now(); }
@@ -2078,7 +2159,7 @@ function cerrarSesionLocal(mensaje) {
       ${marca.logo ? `<img class="logo-ingreso" src="${escapar(marca.logo)}" alt="Logo">` : ''}
       <h2>Sesión cerrada</h2>
       <p class="nota">${mensaje || 'Saliste de la app.'}</p>
-      <div class="acciones"><a class="boton grande" href="${escapar(URL_APP_SCRIPT)}" target="_top">Ingresar de nuevo</a></div>
+      <div class="acciones"><a class="boton grande" href="${escapar(urlDelKiosco())}" target="_top">Ingresar de nuevo</a></div>
     </section></main>`;
     return;
   }
@@ -2123,6 +2204,7 @@ async function ingresar(evento) {
     document.getElementById('errorIngreso').classList.add('oculto');
     document.getElementById('textoIngreso').textContent = 'Hay que ingresarla todos los días a partir de las 8.';
     abrirApp();
+    if (sesion.avisoServicio) mostrarAvisoLargo('⚠️ ' + sesion.avisoServicio);
   } catch (e) {
     if (!document.getElementById('pantallaEquipo').classList.contains('oculto')) return;   // pasó a "autorizar equipo"
     document.getElementById('errorIngreso').textContent = e.message;
@@ -2633,6 +2715,161 @@ function dibujarGrafico() {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   VARIOS KIOSCOS: ELEGIR, DAR DE ALTA, SUSPENDIDO
+   ══════════════════════════════════════════════════════════════ */
+function urlDelKiosco() {
+  return URL_APP_SCRIPT + (MODO_MULTI && kioscoActual ? '?k=' + encodeURIComponent(kioscoActual) : '');
+}
+
+function normalizarCodigoKiosco(texto) { return String(texto || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '').slice(0, 30); }
+
+function elegirKiosco(codigo) {
+  kioscoActual = normalizarCodigoKiosco(codigo);
+  try { kioscoActual ? localStorage.setItem('kiosco_codigo', kioscoActual) : localStorage.removeItem('kiosco_codigo'); } catch (e) {}
+  sesion = leerLocal('kiosco_sesion');
+}
+
+function irAElegirKiosco(mensajeError) {
+  elegirKiosco('');
+  sesion = null;
+  aplicarMarca({});
+  mostrarPantalla('kiosco');
+  const error = document.getElementById('errorKiosco');
+  error.textContent = mensajeError || '';
+  error.classList.toggle('oculto', !mensajeError);
+}
+
+async function enviarCodigoKiosco(evento) {
+  evento.preventDefault();
+  const form = evento.target;
+  const boton = form.querySelector('button[type=submit]');
+  boton.disabled = true;
+  elegirKiosco(form.elements.codigo.value);
+  try {
+    const r = await llamarApi('datosPublicos');   // si no existe, llamarApi vuelve a esta pantalla con el error
+    guardarLocal('kiosco_marca', r.negocio);
+    aplicarMarca(r.negocio);
+    form.elements.codigo.value = '';
+    document.getElementById('errorKiosco').classList.add('oculto');
+    iniciarSegunEstado();
+  } catch (e) {
+    if (!document.getElementById('pantallaKiosco').classList.contains('oculto')) {
+      const error = document.getElementById('errorKiosco');
+      error.textContent = e.message;
+      error.classList.remove('oculto');
+    }
+  } finally { boton.disabled = false; }
+}
+
+function kioscoNoEncontrado(mensaje) {
+  if (sesion) {   // estaba adentro y el kiosco ya no existe: se borra todo lo que había en pantalla
+    guardarLocal('kiosco_sesion', null);
+    elegirKiosco('');
+    return mostrarPantallaFinal('Kiosco no encontrado', mensaje, 'Elegir un kiosco');
+  }
+  irAElegirKiosco(mensaje);
+}
+
+function mostrarSuspendido(mensaje, negocio) {
+  guardarLocal('kiosco_sesion', null);
+  sesion = null;
+  mostrarPantallaFinal('⛔ ' + (negocio ? negocio + ': servicio suspendido' : 'Servicio suspendido'), mensaje, 'Usar otro kiosco', true);
+}
+
+/* Reemplaza toda la página por un cartel (no queda nada de lo que había) con un botón que la vuelve a abrir */
+function mostrarPantallaFinal(titulo, mensaje, textoBoton, olvidarKiosco) {
+  sesion = null;
+  document.body.className = 'sin-menu';
+  document.body.innerHTML = `<main><section class="tarjeta centrado">
+    <h2>${escapar(titulo)}</h2>
+    <p class="nota">${escapar(mensaje || '')}</p>
+    <div class="acciones"><a class="boton grande" id="botonFinal" href="${escapar(URL_APP_SCRIPT || '#')}" target="_top">${escapar(textoBoton)}</a></div>
+  </section></main>`;
+  document.getElementById('botonFinal').addEventListener('click', e => {
+    if (olvidarKiosco) { try { localStorage.removeItem('kiosco_codigo'); } catch (er) {} }
+    if (!URL_APP_SCRIPT) { e.preventDefault(); location.reload(); }
+  });
+}
+
+async function crearKiosco(evento) {
+  evento.preventDefault();
+  const form = evento.target;
+  const f = form.elements;
+  const error = document.getElementById('errorAlta');
+  error.classList.add('oculto');
+  if (f.claveAdmin.value !== f.claveRepetida.value) {
+    error.textContent = 'Las dos claves no coinciden'; error.classList.remove('oculto'); return;
+  }
+  const boton = form.querySelector('button[type=submit]');
+  boton.disabled = true;
+  boton.textContent = 'Creando tu kiosco… (tarda unos segundos)';
+  try {
+    const r = await llamarApi('crearKiosco', { datos: {
+      negocio: f.negocio.value, responsable: f.responsable.value, email: f.email.value, telefono: f.telefono.value,
+      claveAdmin: f.claveAdmin.value, codigoAlta: f.codigoAlta.value } });
+    form.reset();
+    form.classList.add('oculto');
+    document.getElementById('formKiosco').classList.add('oculto');
+    document.getElementById('lineaAlta').classList.add('oculto');
+    const lista = document.getElementById('altaLista');
+    lista.innerHTML = `<h3>✅ ¡Listo! Ya podés usar ${escapar(r.negocio)}</h3>
+      <p>El código de tu kiosco es <b style="font-size:20px">${escapar(r.codigo)}</b>. La prueba gratis dura hasta el <b>${fechaLinda(r.vence)}</b>.</p>
+      ${r.link ? `<p class="nota">Guardá este link: abre directamente tu kiosco (también sirve para tus empleados):</p>
+      <input class="campo-link" readonly value="${escapar(r.link)}" onclick="this.select()">` : ''}
+      <div class="acciones"><button class="boton grande" type="button" id="botonEntrarNuevo">Entrar con mi clave</button></div>`;
+    lista.classList.remove('oculto');
+    document.getElementById('botonEntrarNuevo').addEventListener('click', () => {
+      lista.classList.add('oculto');
+      document.getElementById('formKiosco').classList.remove('oculto');
+      document.getElementById('lineaAlta').classList.remove('oculto');
+      elegirKiosco(r.codigo);
+      aplicarMarca({ nombre: r.negocio });
+      guardarLocal('kiosco_marca', { nombre: r.negocio });
+      iniciarSegunEstado();
+    });
+  } catch (e) {
+    if (/código de alta/i.test(e.message)) document.getElementById('campoCodigoAlta').classList.remove('oculto');
+    error.textContent = e.message;
+    error.classList.remove('oculto');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = 'Crear mi kiosco';
+  }
+}
+
+function mostrarAvisoLargo(texto) {
+  const caja = document.getElementById('avisos');
+  if (!caja) return;
+  const div = document.createElement('div');
+  div.className = 'aviso error';
+  div.textContent = texto;
+  caja.appendChild(div);
+  setTimeout(() => div.remove(), 12000);
+}
+
+function dibujarCuenta(cuenta) {
+  const tarjeta = document.getElementById('tarjetaCuenta');
+  tarjeta.classList.toggle('oculto', !cuenta);
+  if (!cuenta) return;
+  document.getElementById('datosCuenta').innerHTML = `
+    ${cuenta.aviso ? `<div class="aviso-claves">⚠️ ${escapar(cuenta.aviso)}</div>` : ''}
+    <p>Código del kiosco: <b>${escapar(cuenta.codigo)}</b> · Estado: <b>${escapar(cuenta.estado || '—')}</b>
+    ${cuenta.vence ? ` · ${cuenta.estado === 'Prueba' ? 'Prueba hasta' : 'Pago hasta'} el <b>${fechaLinda(cuenta.vence)}</b>` : ''}</p>
+    ${cuenta.link ? `<p class="nota">Link directo de tu kiosco (pasáselo a tu gerente y empleados):</p>
+    <div style="display:flex;gap:8px"><input class="campo-link" id="linkKiosco" readonly value="${escapar(cuenta.link)}">
+    <button class="boton secundario" type="button" id="botonCopiarLink">Copiar</button></div>` : ''}`;
+  const copiar = document.getElementById('botonCopiarLink');
+  if (copiar) copiar.addEventListener('click', async () => {
+    const campo = document.getElementById('linkKiosco');
+    campo.select();
+    let listo = false;
+    try { await navigator.clipboard.writeText(campo.value); listo = true; } catch (e) {}
+    if (!listo) { try { listo = document.execCommand('copy'); } catch (e) {} }
+    mostrarAviso(listo ? 'Link copiado' : 'Mantené apretado el link para copiarlo', !listo);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
    ACCESOS: CLAVES, DATOS DEL NEGOCIO Y ARCHIVO DE VENTAS
    ══════════════════════════════════════════════════════════════ */
 let configAccesos = { usuarios: [] };
@@ -2665,6 +2902,7 @@ function dibujarClaves() {
   }
   document.getElementById('formClaves').elements.nombreAdmin.value = configAccesos.nombreAdmin || '';
   dibujarUsuarios();
+  dibujarCuenta(configAccesos.cuenta);
 }
 
 function dibujarUsuarios() {
@@ -2810,6 +3048,7 @@ function dibujarTodo() {
    EVENTOS
    ══════════════════════════════════════════════════════════════ */
 function iniciar() {
+  window.__appIniciada = true;
   const filtroMes = document.getElementById('filtroMes');
   // Lista de meses (en vez del selector del navegador, que en Safari/Mac no existe):
   // el mes actual y los 35 anteriores
@@ -2909,7 +3148,7 @@ function iniciar() {
 
   // Versión y errores: si algo falla, se avisa en pantalla en vez de "no hacer nada"
   document.getElementById('versionApp').textContent = 'Versión ' + VERSION_APP;
-  cargarMarca();
+  if (!MODO_MULTI || kioscoActual) cargarMarca(); else aplicarMarca({});
   document.getElementById('versionIngreso').textContent = 'Versión ' + VERSION_APP;
   window.addEventListener('error', e => mostrarAviso('Algo falló: ' + e.message + '. Probá recargar con Ctrl+F5.', true));
   window.addEventListener('unhandledrejection', e => mostrarAviso('Algo falló: ' + ((e.reason && e.reason.message) || e.reason) + '. Probá recargar con Ctrl+F5.', true));
@@ -2945,6 +3184,22 @@ function iniciar() {
   document.getElementById('formNegocio').addEventListener('submit', guardarNegocio);
   document.getElementById('formNegocio').elements.logo.addEventListener('change', e => mostrarVistaLogo(linkDeImagenLocal(e.target.value)));
   document.getElementById('botonArchivar').addEventListener('click', archivarAhora);
+  // Varios kioscos: elegir, dar de alta, cambiar
+  document.getElementById('formKiosco').addEventListener('submit', enviarCodigoKiosco);
+  document.getElementById('formAlta').addEventListener('submit', crearKiosco);
+  document.getElementById('botonMostrarAlta').addEventListener('click', () => {
+    document.getElementById('formAlta').classList.remove('oculto');
+    document.getElementById('formKiosco').classList.add('oculto');
+    document.getElementById('lineaAlta').classList.add('oculto');
+    document.querySelector('#formAlta [name=negocio]').focus();
+  });
+  document.getElementById('botonOcultarAlta').addEventListener('click', () => {
+    document.getElementById('formAlta').classList.add('oculto');
+    document.getElementById('formKiosco').classList.remove('oculto');
+    document.getElementById('lineaAlta').classList.remove('oculto');
+  });
+  document.getElementById('botonCambiarKiosco').addEventListener('click', () => irAElegirKiosco());
+  if (MODO_MULTI && !kioscoActual) { mostrarPantalla('kiosco'); return; }
   iniciarSegunEstado();
 }
 
