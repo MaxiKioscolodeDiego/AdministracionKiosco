@@ -255,6 +255,9 @@ window.addEventListener('load', function () {
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; }
   .chip button { border: 0; background: none; color: var(--rojo); cursor: pointer; font-size: 14px; padding: 0 4px; }
   .sub-oculto { display: none !important; }
+  .tabla-conteos th { white-space: normal; line-height: 1.2; padding: 8px 6px; font-size: 11px; vertical-align: bottom; }
+  .tabla-conteos td { padding: 8px 6px; font-size: 13.5px; white-space: nowrap; }
+  .tabla-conteos .fila-dia td { white-space: normal; }
   .tabla-conteos .fila-dia td { background: #eef2ff; font-weight: 700; border-top: 2px solid var(--primario); }
   .tabla-conteos .fila-dia small { font-weight: 400; color: var(--suave); }
   th.col-conteo, td.col-conteo { background: #dcfce7; color: #14532d; }
@@ -1021,7 +1024,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '20/12 · v21';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '20/12 · v23';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -2029,6 +2032,11 @@ function dibujarConteos() {
   const contenedor = document.getElementById('tablaConteos');
   if (!lista.length) { contenedor.innerHTML = '<p class="vacio">Sin conteos en este mes.</p>'; return; }
   const vendidos = datos.ventasConteos || {};
+  // Con cuánta caja arrancó cada turno = la caja inicial que dejó el conteo anterior
+  const tieneCaja = c => c && c.cajaInicial !== '' && c.cajaInicial != null;
+  const cronologico = (datos.conteos || []).slice().sort((a, b) => String(a.registrado || a.fecha).localeCompare(String(b.registrado || b.fecha)) || orden.get(a.id) - orden.get(b.id));
+  const arranco = {};
+  cronologico.forEach((c, i) => { arranco[c.id] = tieneCaja(cronologico[i - 1]) ? num(cronologico[i - 1].cajaInicial) : null; });
   // Agrupados por día del negocio (cambia a las 6:30)
   const dias = new Map();
   lista.forEach(c => {
@@ -2036,29 +2044,57 @@ function dibujarConteos() {
     if (!dias.has(dia)) dias.set(dia, []);
     dias.get(dia).push(c);
   });
+  // Cuentas de cada conteo (se usan en las filas, en el total del día y en el total del mes)
+  const cuenta = {};
+  lista.forEach(c => {
+    const v = vendidos[c.id];
+    const quedo = tieneCaja(c) ? num(c.cajaInicial) : null;
+    const inicio = arranco[c.id] != null ? arranco[c.id] : quedo;   // primer conteo: se toma la misma caja
+    const deberia = v ? redondear((inicio || 0) + v.efectivo - (quedo || 0)) : null;
+    cuenta[c.id] = { v, quedo, inicio, deberia, dif: v ? redondear(num(c.monto) - deberia) : null };
+  });
+  const textoDif = dif => `<b class="${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}">${dif === 0 ? '✓ Justo' : (dif > 0 ? 'Sobran ' : 'Faltan ') + pesos(Math.abs(dif))}</b>`;
+  const sumar = conteos => conteos.reduce((t, c) => {
+    const k = cuenta[c.id];
+    if (k.v) { t.ef += num(k.v.efectivo); t.mp += num(k.v.mercadoPago); t.deberia += k.deberia; t.separado += num(c.monto); t.conTurno++; }
+    return t;
+  }, { ef: 0, mp: 0, deberia: 0, separado: 0, conTurno: 0 });
   const nombreDia = f => { const [a, m, d] = f.split('-').map(Number); const t = new Date(a, m - 1, d).toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit' }); return t.charAt(0).toUpperCase() + t.slice(1); };
   const filas = [...dias.entries()].map(([dia, conteos]) => {
-    const totDia = conteos.reduce((t, c) => { const v = vendidos[c.id]; if (v) { t.ef += num(v.efectivo); t.mp += num(v.mercadoPago); } return t; }, { ef: 0, mp: 0 });
-    const cabecera = `<tr class="fila-dia"><td colspan="3">📅 ${escapar(nombreDia(dia))}</td>
-      <td class="num" colspan="5">Total vendido del día <b>${pesos(totDia.ef + totDia.mp)}</b> <small>· efectivo ${pesos(totDia.ef)} · MP ${pesos(totDia.mp)}</small></td></tr>`;
+    const totDia = sumar(conteos);
+    const cabecera = `<tr class="fila-dia"><td colspan="4">📅 ${escapar(nombreDia(dia))}</td>
+      <td class="num" colspan="6">Total vendido <b>${pesos(totDia.ef + totDia.mp)}</b> <small>(efectivo ${pesos(totDia.ef)} · MP ${pesos(totDia.mp)})</small>
+      · Separado <b>${pesos(totDia.separado)}</b> de ${pesos(totDia.deberia)} · ${totDia.conTurno ? textoDif(redondear(totDia.separado - totDia.deberia)) : '—'}</td></tr>`;
     return cabecera + conteos.map(c => {
-      const v = vendidos[c.id];
-      const dif = v ? redondear(num(c.monto) - v.efectivo) : null;
       const vacio = '<span style="color:var(--suave)">—</span>';
+      // El separado se cuenta aparte de la caja que queda:
+      // debería separar = caja con la que arrancó + vendido en efectivo − caja que quedó
+      const { v, quedo, inicio, deberia, dif } = cuenta[c.id];
       return `<tr><td>${escapar(c.hora)}</td><td>${escapar(c.usuario)}</td>
+        <td class="num">${inicio != null ? pesos(inicio) : vacio}</td>
+        <td class="num">${v ? '+ ' + pesos(v.efectivo) : vacio}</td>
+        <td class="num">${quedo != null ? '− ' + pesos(quedo) : vacio}</td>
+        <td class="num">${deberia != null ? '<b>' + pesos(deberia) + '</b>' : vacio}</td>
         <td class="num col-conteo"><b>${pesos(c.monto)}</b></td>
-        <td class="num">${v ? pesos(v.efectivo) : vacio}</td>
-        <td class="num">${dif === null ? vacio : `<b class="${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}">${dif === 0 ? '✓ Justo' : (dif > 0 ? 'Sobran ' : 'Faltan ') + pesos(Math.abs(dif))}</b>`}</td>
+        <td class="num">${dif === null ? vacio : textoDif(dif)}</td>
         <td class="num">${v ? pesos(v.mercadoPago || 0) : vacio}</td>
-        <td class="num"><b>${v ? pesos(num(v.efectivo) + num(v.mercadoPago)) : vacio}</b></td>
-        <td class="num" style="color:var(--suave)">${c.cajaInicial !== '' && c.cajaInicial != null ? pesos(c.cajaInicial) : '—'}</td></tr>`;
+        <td class="num"><b>${v ? pesos(num(v.efectivo) + num(v.mercadoPago)) : vacio}</b></td></tr>`;
     }).join('');
   }).join('');
-  contenedor.innerHTML = `<table class="tabla-conteos">
-    <thead><tr><th>Hora</th><th>Contó</th><th class="num col-conteo">Efectivo separado</th><th class="num">Vendido en efectivo</th><th class="num">Diferencia</th><th class="num">Mercado Pago</th><th class="num">Total vendido</th><th class="num">Caja inicial (quedó)</th></tr></thead>
+  // Arriba: el total del mes para comparar rápido lo registrado contra lo que entregaron
+  const mes = sumar(lista);
+  const difMes = redondear(mes.separado - mes.deberia);
+  const resumenMes = `<div class="indicadores">
+    <div class="indicador"><div class="etiqueta">Vendido en efectivo</div><div class="valor">${pesos(mes.ef)}</div><div class="detalle">Registrado en el mes · MP aparte: ${pesos(mes.mp)}</div></div>
+    <div class="indicador"><div class="etiqueta">Debería separar</div><div class="valor">${pesos(mes.deberia)}</div><div class="detalle">Vendido ± cambios en la caja inicial</div></div>
+    <div class="indicador" style="border-top-color:#16a34a;background:#f0fdf4"><div class="etiqueta">Efectivo separado (entregado)</div><div class="valor" style="color:#14532d">${pesos(mes.separado)}</div><div class="detalle">${mes.conTurno} ${mes.conTurno === 1 ? 'conteo' : 'conteos'} del mes</div></div>
+    <div class="indicador ${difMes < 0 ? 'alerta' : ''}"><div class="etiqueta">Diferencia del mes</div><div class="valor">${difMes === 0 ? '✓ Justo' : (difMes > 0 ? '+' : '−') + pesos(Math.abs(difMes))}</div><div class="detalle">${difMes < 0 ? 'Faltante' : difMes > 0 ? 'Sobrante' : 'Sin diferencias'}</div></div>
+  </div>`;
+  contenedor.innerHTML = resumenMes + `<table class="tabla-conteos">
+    <thead><tr><th>Hora</th><th>Contó</th><th class="num">Arrancó con</th><th class="num">Vendido en efectivo</th><th class="num">Quedó en caja</th><th class="num">Debería separar</th><th class="num col-conteo">Efectivo separado</th><th class="num">Diferencia</th><th class="num">Mercado Pago</th><th class="num">Total vendido</th></tr></thead>
     <tbody>${filas}</tbody>
   </table>
-  <p class="nota">Diferencia = efectivo separado − vendido en efectivo del turno (la caja inicial queda siempre en la caja). Total vendido = efectivo + Mercado Pago. El día cambia a las 6:30: lo de madrugada suma al día anterior.</p>`;
+  <p class="nota">Se lee de izquierda a derecha: arrancó con + vendido en efectivo − lo que quedó en caja = lo que debería separar. Diferencia = efectivo separado − debería separar. Total vendido = efectivo + Mercado Pago. El día cambia a las 6:30: lo de madrugada suma al día anterior.</p>`;
 }
 
 async function enviarConteo(evento) {
