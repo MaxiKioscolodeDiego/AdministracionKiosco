@@ -255,6 +255,18 @@ window.addEventListener('load', function () {
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; }
   .chip button { border: 0; background: none; color: var(--rojo); cursor: pointer; font-size: 14px; padding: 0 4px; }
   .sub-oculto { display: none !important; }
+  .interruptor-modo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding: 12px 16px; background: var(--tarjeta);
+    border: 1px solid var(--borde); border-radius: var(--radio); font-weight: 600; }
+  .interruptor-modo .lado { color: var(--suave); }
+  .interruptor-modo .lado.activo { color: var(--texto, inherit); }
+  .interruptor-modo .nota { font-weight: 400; margin: 0; flex-basis: 100%; }
+  .switch { position: relative; width: 52px; height: 28px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .riel { position: absolute; inset: 0; background: var(--primario); border-radius: 999px; cursor: pointer; transition: background .2s; }
+  .switch .riel::before { content: ''; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .2s; }
+  .switch input:checked + .riel { background: #16a34a; }
+  .switch input:checked + .riel::before { transform: translateX(24px); }
+  .switch input:disabled + .riel { opacity: .6; cursor: wait; }
   .selector-vista { display: flex; gap: 6px; margin-bottom: 16px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 5px; width: fit-content; max-width: 100%; }
   .selector-vista button { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px; cursor: pointer; color: var(--suave); }
   .selector-vista button.activa { background: var(--primario); color: #fff; }
@@ -686,6 +698,12 @@ window.addEventListener('load', function () {
 
   <!-- ═════════════ CAJA ═════════════ -->
   <section class="vista" id="vista-caja">
+    <div class="interruptor-modo" data-roles="admin">
+      <span class="lado" id="ladoCierre">Cierre de caja</span>
+      <label class="switch" title="Cómo se trabaja la caja"><input type="checkbox" id="modoCajaSwitch"><span class="riel"></span></label>
+      <span class="lado" id="ladoConteo">Conteo de caja</span>
+      <p class="nota" id="notaModoCaja"></p>
+    </div>
     <div class="selector-vista" data-roles="admin" id="selectorCaja">
       <button type="button" class="activa" data-sub-caja="cierre">💰 Cierre de caja</button>
       <button type="button" data-sub-caja="conteo">💵 Conteo de efectivo</button>
@@ -982,13 +1000,13 @@ let ventasMes = [];          // líneas de venta del mes elegido (se piden apart
 let mesSeleccionado = fechaLocal().slice(0, 7);   // "aaaa-mm"
 
 function datosVacios() {
-  return { cierres: [], deudas: [], pagos: [], gastos: [], proveedores: [], productos: [], palabras: [], retiros: [], equipos: [], ingresosStock: [], conteos: [] };
+  return { cierres: [], deudas: [], pagos: [], gastos: [], proveedores: [], productos: [], palabras: [], retiros: [], equipos: [], ingresosStock: [], conteos: [], modoCaja: { modo: 'cierre', desde: '' } };
 }
 
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '20/12 · v14';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '20/12 · v15';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -1046,6 +1064,7 @@ async function cargarTodo() {
     const [recibido, ventas] = await Promise.all([llamarApi('listarTodo'), llamarApi('ventasDelMes', { mes: mesSeleccionado })]);
     datos = datosVacios();
     TIPOS.forEach(t => { datos[t] = recibido[t] || []; });
+    datos.modoCaja = recibido.modoCaja || { modo: 'cierre', desde: '' };
     ventasMes = ventas || [];
     periodoCargado = null;   // las ventas de cierre a cierre se vuelven a pedir
   } catch (e) {
@@ -1846,11 +1865,14 @@ function textoCierre(c) {
   return `${fechaLinda(c.fecha)}${hora ? ' ' + hora : ''} · ${c.turno || 'Cierre'}${c.responsable ? ' · ' + c.responsable : ''}`;
 }
 
+function modoConteo() { return datos.modoCaja && datos.modoCaja.modo === 'conteo'; }
+
 async function cargarVentasPeriodo(periodo) {
   if (periodoPedido === periodo) return;
   periodoPedido = periodo;
   try {
-    const lista = await llamarApi('ventasPorCierre', { cierre: periodo });
+    const [, id] = periodo.split(':');
+    const lista = modoConteo() ? await llamarApi('ventasPorConteo', { conteo: id }) : await llamarApi('ventasPorCierre', { cierre: id });
     if (periodoPedido !== periodo) return;   // mientras tanto se eligió otro
     ventasPeriodo = lista || [];
     periodoCargado = periodo;
@@ -1866,10 +1888,14 @@ async function cargarVentasPeriodo(periodo) {
 function dibujarFiltrosVentas() {
   const selectPeriodo = document.getElementById('filtroCierreVentas');
   const elegido = selectPeriodo.value;
-  const cierres = datos.cierres.slice().sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha))).slice(0, 90);
-  selectPeriodo.innerHTML = '<option value="">Turno actual (desde el último cierre)</option>' +
-    cierres.map(c => `<option value="${escapar(c.id)}">Cierre ${escapar(textoCierre(c))}</option>`).join('');
-  if (cierres.some(c => c.id === elegido)) selectPeriodo.value = elegido;
+  const ordenar = lista => lista.slice().sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha))).slice(0, 90);
+  // Modo conteo: de conteo a conteo · modo cierre: de cierre a cierre
+  const opciones = modoConteo()
+    ? [['conteo:', 'Turno actual (desde el último conteo)']].concat(ordenar(datos.conteos || [])
+        .map(c => ['conteo:' + c.id, `Conteo ${fechaLinda(c.fecha)} ${c.hora || ''} · ${c.usuario || ''} · ${pesos(c.monto)}`]))
+    : [['cierre:', 'Turno actual (desde el último cierre)']].concat(ordenar(datos.cierres).map(c => ['cierre:' + c.id, 'Cierre ' + textoCierre(c)]));
+  selectPeriodo.innerHTML = opciones.map(([v, t]) => `<option value="${escapar(v)}">${escapar(t)}</option>`).join('');
+  selectPeriodo.value = opciones.some(o => o[0] === elegido) ? elegido : opciones[0][0];
 
   const selectVendedor = document.getElementById('filtroVendedor');
   const vendedorElegido = selectVendedor.value;
@@ -1881,6 +1907,7 @@ function dibujarFiltrosVentas() {
 function dibujarVentas() {
   dibujarFiltrosVentas();
   const periodo = document.getElementById('filtroCierreVentas').value;
+  const esTurnoActual = periodo.endsWith(':');
   if (periodoCargado !== periodo) {
     document.getElementById('indicadoresVentas').innerHTML = '';
     document.getElementById('tablaVentas').innerHTML = '<p class="vacio">Cargando ventas…</p>';
@@ -1899,7 +1926,7 @@ function dibujarVentas() {
 
   const tickets = agruparTickets(lineas);
   const contenedor = document.getElementById('tablaVentas');
-  if (!tickets.length) { contenedor.innerHTML = `<p class="vacio">${periodo ? 'Ese cierre no tiene ventas registradas.' : 'Todavía no hay ventas desde el último cierre.'}</p>`; return; }
+  if (!tickets.length) { contenedor.innerHTML = `<p class="vacio">${!esTurnoActual ? 'Ese período no tiene ventas registradas.' : modoConteo() ? 'Todavía no hay ventas desde el último conteo.' : 'Todavía no hay ventas desde el último cierre.'}</p>`; return; }
   contenedor.innerHTML = `<table>
     <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>
     <tbody>${tickets.map(tk => `<tr>
@@ -1926,6 +1953,34 @@ async function anularTicket(ticket) {
   } catch (e) {
     mostrarAviso('No se pudo anular: ' + e.message, true);
     cargarVentasMes();
+  }
+}
+
+/* Interruptor: cierre de caja (como siempre) o conteo de caja (cada conteo corta el turno) */
+function dibujarModoCaja() {
+  const conteo = modoConteo();
+  document.getElementById('modoCajaSwitch').checked = conteo;
+  document.getElementById('ladoCierre').classList.toggle('activo', !conteo);
+  document.getElementById('ladoConteo').classList.toggle('activo', conteo);
+  document.getElementById('notaModoCaja').textContent = conteo
+    ? 'Modo conteo: cada conteo que registra el empleado deja el listado de ventas en cero.'
+    : 'Modo cierre: el listado de ventas va de cierre a cierre, como siempre.';
+}
+
+async function cambiarModoCaja(evento) {
+  const interruptor = evento.target;
+  const modo = interruptor.checked ? 'conteo' : 'cierre';
+  interruptor.disabled = true;
+  try {
+    datos.modoCaja = await llamarApi('guardarModoCaja', { modo });
+    periodoCargado = null;
+    mostrarAviso(modo === 'conteo' ? 'Modo conteo de caja activado' : 'Modo cierre de caja activado');
+  } catch (e) {
+    mostrarAviso('No se pudo cambiar: ' + e.message, true);
+  } finally {
+    interruptor.disabled = false;
+    dibujarModoCaja();
+    dibujarVentas();
   }
 }
 
@@ -1967,6 +2022,7 @@ async function enviarConteo(evento) {
     document.getElementById('ultimoConteo').textContent = r.yaRegistrado ? 'Ese conteo ya estaba registrado.'
       : `Último conteo: ${pesos(r.monto)} a las ${r.hora}.`;
     mostrarAviso('Conteo registrado: ' + pesos(r.monto || monto));
+    if (r.modo === 'conteo') cargarMisVentas();   // su lista de ventas arranca de cero
   } catch (e) {
     error.textContent = 'No se pudo registrar: ' + e.message + '. Probá de nuevo (no se duplica).';
     error.classList.remove('oculto');
@@ -3164,6 +3220,7 @@ function dibujarTodo() {
   dibujarVentasHoy();
   dibujarRetiros();
   dibujarConteos();
+  dibujarModoCaja();
   dibujarStock();
   dibujarPalabras();
   dibujarAccesos();
@@ -3196,6 +3253,7 @@ function iniciar() {
   });
   document.getElementById('filtroVendedor').addEventListener('change', dibujarVentas);
   document.getElementById('formConteo').addEventListener('submit', enviarConteo);
+  document.getElementById('modoCajaSwitch').addEventListener('change', cambiarModoCaja);
   document.getElementById('selectorCaja').addEventListener('click', e => {
     const b = e.target.closest('[data-sub-caja]');
     if (b) mostrarSubvistaCaja(b.dataset.subCaja);
