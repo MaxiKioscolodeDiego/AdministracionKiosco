@@ -526,9 +526,12 @@ window.addEventListener('load', function () {
   <section class="vista" id="vista-conteo">
     <div class="tarjeta">
       <h2>Conteo de efectivo</h2>
-      <p class="nota" style="margin:-6px 0 12px">Contá todo el efectivo de la caja y cargá el total. Queda registrado a tu nombre con la fecha y la hora.</p>
+      <p class="nota" style="margin:-6px 0 12px">Dejá en la caja el efectivo del próximo turno (caja inicial) y contá todo el resto (efectivo separado). Queda registrado a tu nombre con la fecha y la hora.</p>
       <form id="formConteo" autocomplete="off">
-        <label>Efectivo contado <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
+        <div class="campos">
+          <label>Caja inicial (lo que queda en la caja) <input name="cajaInicial" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 10000"></label>
+          <label>Efectivo separado (el resto, contado) <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
+        </div>
         <div id="errorConteo" class="error-caja oculto error-conteo"></div>
         <div class="acciones"><button class="boton grande" type="submit">Registrar conteo</button></div>
       </form>
@@ -717,7 +720,8 @@ window.addEventListener('load', function () {
     <div class="tarjeta sub-oculto" data-roles="admin" id="tarjetaConteos">
       <h2>Conteo de efectivo</h2>
       <form id="formConteoAdmin" autocomplete="off" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px">
-        <label style="flex:1;min-width:200px">Efectivo contado <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
+        <label style="flex:1;min-width:180px">Caja inicial (queda en la caja) <input name="cajaInicial" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 10000"></label>
+        <label style="flex:1;min-width:180px">Efectivo separado (el resto, contado) <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
         <button class="boton" type="submit">Registrar conteo</button>
       </form>
       <div class="error-caja oculto error-conteo"></div>
@@ -752,7 +756,7 @@ window.addEventListener('load', function () {
         <h3 style="margin:18px 0 4px">Contar la caja</h3>
         <p class="nota" style="margin:0 0 10px">Primero separá el monto que queda como caja inicial del próximo turno. Después contá todo el resto.</p>
         <div class="campos contar">
-          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" value="10000" required></label>
+          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label>② Efectivo contado (el resto, sin lo separado) <input name="efectivoResto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2"></textarea></label>
         </div>
@@ -1014,7 +1018,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '20/12 · v19';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '20/12 · v20';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -2003,18 +2007,28 @@ function mostrarSubvistaCaja(cual) {
 }
 
 function dibujarConteos() {
+  // Más nuevos primero; si se registraron en el mismo minuto, manda el orden de la planilla
+  const orden = new Map((datos.conteos || []).map((c, i) => [c.id, i]));
   const lista = (datos.conteos || []).filter(c => delMes(c.fecha))
-    .sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha)));
+    .sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha)) || orden.get(b.id) - orden.get(a.id));
   const contenedor = document.getElementById('tablaConteos');
   if (!lista.length) { contenedor.innerHTML = '<p class="vacio">Sin conteos en este mes.</p>'; return; }
   // Cada conteo contra lo vendido en efectivo en su turno (solo los hechos en modo conteo tienen ventas asociadas)
   const vendidos = datos.ventasConteos || {};
+  // Caja inicial con la que arrancó cada turno = la que dejó el conteo anterior
+  const cronologico = lista.slice().reverse();
+  const inicioTurno = {};
+  cronologico.forEach((c, i) => { const ant = cronologico[i - 1]; inicioTurno[c.id] = ant && ant.cajaInicial !== '' && ant.cajaInicial != null ? num(ant.cajaInicial) : null; });
   contenedor.innerHTML = `<table>
-    <thead><tr><th>Fecha</th><th>Hora</th><th>Contó</th><th class="num col-conteo">Efectivo contado</th><th class="num">Vendido en efectivo</th><th class="num">Diferencia</th><th class="num">Mercado Pago</th><th class="num">Total</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Hora</th><th>Contó</th><th class="num">Caja inicial</th><th class="num col-conteo">Efectivo separado</th><th class="num">Vendido en efectivo</th><th class="num">Diferencia</th><th class="num">Mercado Pago</th><th class="num">Total</th></tr></thead>
     <tbody>${lista.map(c => {
       const v = vendidos[c.id];
-      const dif = v ? redondear(num(c.monto) - v.efectivo) : null;
+      const tieneCaja = c.cajaInicial !== '' && c.cajaInicial != null;
+      // Diferencia = (lo separado + lo que quedó) − (con lo que arrancó + lo vendido en efectivo)
+      const arranco = inicioTurno[c.id] != null ? inicioTurno[c.id] : (tieneCaja ? num(c.cajaInicial) : 0);
+      const dif = v ? redondear(num(c.monto) + (tieneCaja ? num(c.cajaInicial) : 0) - arranco - v.efectivo) : null;
       return `<tr><td>${fechaLinda(c.fecha)}</td><td>${escapar(c.hora)}</td><td>${escapar(c.usuario)}<br><small style="color:var(--suave)">${escapar(c.rol || '')}</small></td>
+        <td class="num">${tieneCaja ? pesos(c.cajaInicial) : '<span style="color:var(--suave)">—</span>'}</td>
         <td class="num col-conteo"><b>${pesos(c.monto)}</b></td>
         <td class="num">${v ? pesos(v.efectivo) + `<br><small style="color:var(--suave)">${v.ventas} ${v.ventas === 1 ? 'venta' : 'ventas'}</small>` : '<span style="color:var(--suave)">—</span>'}</td>
         <td class="num">${dif === null ? '<span style="color:var(--suave)">—</span>' : `<b class="${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}">${dif > 0 ? '+' : ''}${pesos(dif)}</b>`}</td>
@@ -2022,7 +2036,7 @@ function dibujarConteos() {
         <td class="num"><b>${pesos(num(c.monto) + (v ? num(v.mercadoPago) : 0))}</b></td></tr>`;
     }).join('')}</tbody>
   </table>
-  <p class="nota">Diferencia = efectivo contado − ventas en efectivo (con puchos) desde el conteo anterior. Mercado Pago = lo vendido por MP en ese turno (con puchos). Total = efectivo contado + Mercado Pago. "—" = conteo hecho en modo cierre, sin turno asociado.</p>`;
+  <p class="nota">Diferencia = (efectivo separado + caja inicial que quedó) − (caja inicial con la que arrancó el turno + ventas en efectivo con puchos). Mercado Pago = lo vendido por MP en ese turno (con puchos). Total = efectivo separado + Mercado Pago. "—" = conteo hecho en modo cierre, sin turno asociado.</p>`;
 }
 
 async function enviarConteo(evento) {
@@ -2032,21 +2046,26 @@ async function enviarConteo(evento) {
   const error = tarjeta.querySelector('.error-conteo');
   error.classList.add('oculto');
   const monto = form.elements.monto.value;
-  if (monto === '' || Number(monto) < 0) { error.textContent = 'Poné el efectivo contado (si no hay nada, 0).'; error.classList.remove('oculto'); return; }
+  const cajaInicial = form.elements.cajaInicial.value;
+  if (cajaInicial === '' || Number(cajaInicial) < 0) { error.textContent = 'Poné la caja inicial (lo que queda en la caja para el próximo turno).'; error.classList.remove('oculto'); return; }
+  if (monto === '' || Number(monto) < 0) { error.textContent = 'Poné el efectivo separado (si no hay nada, 0).'; error.classList.remove('oculto'); return; }
   const boton = form.querySelector('button[type=submit]');
   boton.disabled = true;
   // Mismo ID si se reintenta: no se duplica
   const id = leerLocal('kiosco_conteo_pendiente') || ('k-' + generarId());
   guardarLocal('kiosco_conteo_pendiente', id);
   try {
-    const r = await llamarApi('registrarConteo', { datos: { id, monto: Number(monto) } });
+    const r = await llamarApi('registrarConteo', { datos: { id, monto: Number(monto), cajaInicial: Number(cajaInicial) } });
     guardarLocal('kiosco_conteo_pendiente', null);
     form.reset();
     tarjeta.querySelector('.ultimo-conteo').textContent = r.yaRegistrado ? 'Ese conteo ya estaba registrado.'
-      : `Último conteo: ${pesos(r.monto)} a las ${r.hora}.`;
+      : `Último conteo (${r.hora}): caja inicial ${pesos(r.cajaInicial)} · efectivo separado ${pesos(r.monto)}.`;
     mostrarAviso('Conteo registrado: ' + pesos(r.monto || monto));
     if (esAdmin()) cargarTodo();                       // se ve en Cierre de caja → Conteo y en Ventas
-    else if (r.modo === 'conteo') cargarMisVentas();   // su lista de ventas arranca de cero
+    else {
+      cargarCatalogoCaja();                            // la caja inicial nueva en "Registrar venta"
+      if (r.modo === 'conteo') cargarMisVentas();      // su lista de ventas arranca de cero
+    }
   } catch (e) {
     error.textContent = 'No se pudo registrar: ' + e.message + '. Probá de nuevo (no se duplica).';
     error.classList.remove('oculto');
@@ -2455,7 +2474,7 @@ async function cargarCatalogoCaja() {
     // Empleado: solo ve la caja inicial de su turno
     document.getElementById('cajaInicialEmpleado').textContent = pesos(c.cajaInicial);
     document.getElementById('notaCajaEmpleado').textContent = c.ultimoCierre
-      ? `Con este efectivo arranca la caja (separado en el cierre del ${fechaLinda(c.ultimoCierre.slice(0, 10)).slice(0, 5)} a las ${c.ultimoCierre.slice(11, 16)}).`
+      ? `Con este efectivo arranca la caja (${c.origenCaja === 'conteo' ? 'conteo' : 'cierre'} del ${fechaLinda(c.ultimoCierre.slice(0, 10)).slice(0, 5)} a las ${c.ultimoCierre.slice(11, 16)}).`
       : 'Con este efectivo arranca la caja.';
   } catch (e) { mostrarAviso('No se pudo leer el stock: ' + e.message, true); }
 }
