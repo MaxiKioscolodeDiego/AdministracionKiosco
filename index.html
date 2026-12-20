@@ -362,7 +362,7 @@ window.addEventListener('load', function () {
     <button data-roles="admin gerente empleado" data-vista="vender" title="Registrar venta"><span class="icono">🛒</span><span class="texto-menu">Registrar venta</span></button>
     <button data-roles="admin" data-vista="ventas" title="Ventas"><span class="icono">🧾</span><span class="texto-menu">Ventas</span></button>
     <button data-roles="admin" data-vista="graficos" title="Gráficos"><span class="icono">📈</span><span class="texto-menu">Gráficos</span></button>
-    <button data-roles="admin empleado" data-vista="conteo" title="Conteo de efectivo"><span class="icono">💵</span><span class="texto-menu">Conteo de efectivo</span></button>
+    <button data-roles="empleado" data-vista="conteo" title="Conteo de efectivo"><span class="icono">💵</span><span class="texto-menu">Conteo de efectivo</span></button>
     <button data-roles="admin gerente" data-vista="caja" title="Cierre de caja"><span class="icono">💰</span><span class="texto-menu">Cierre de caja</span><span class="contador oculto" id="contadorSinRevisar"></span></button>
     <button data-roles="admin" data-vista="stock" title="Stock"><span class="icono">📦</span><span class="texto-menu">Stock</span></button>
     <button data-roles="admin" data-vista="proveedores" title="Proveedores y deudas"><span class="icono">🚚</span><span class="texto-menu">Proveedores y deudas</span></button>
@@ -529,10 +529,10 @@ window.addEventListener('load', function () {
       <p class="nota" style="margin:-6px 0 12px">Contá todo el efectivo de la caja y cargá el total. Queda registrado a tu nombre con la fecha y la hora.</p>
       <form id="formConteo" autocomplete="off">
         <label>Efectivo contado <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
-        <div id="errorConteo" class="error-caja oculto"></div>
+        <div id="errorConteo" class="error-caja oculto error-conteo"></div>
         <div class="acciones"><button class="boton grande" type="submit">Registrar conteo</button></div>
       </form>
-      <p class="nota" id="ultimoConteo"></p>
+      <p class="nota ultimo-conteo" id="ultimoConteo"></p>
     </div>
   </section>
 
@@ -715,8 +715,14 @@ window.addEventListener('load', function () {
       <div class="tabla-contenedor" id="tablaSinRevisar"></div>
     </div>
     <div class="tarjeta sub-oculto" data-roles="admin" id="tarjetaConteos">
-      <h2>Conteos de efectivo</h2>
-      <p class="nota" style="margin-top:-6px">Lo que registraron los empleados desde "Conteo de efectivo" en el mes elegido.</p>
+      <h2>Conteo de efectivo</h2>
+      <form id="formConteoAdmin" autocomplete="off" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px">
+        <label style="flex:1;min-width:200px">Efectivo contado <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ej: 85000"></label>
+        <button class="boton" type="submit">Registrar conteo</button>
+      </form>
+      <div class="error-caja oculto error-conteo"></div>
+      <p class="nota ultimo-conteo"></p>
+      <h3>Conteos del mes</h3>
       <div class="tabla-contenedor" id="tablaConteos"></div>
     </div>
     <div class="tarjeta" data-roles="admin">
@@ -1008,7 +1014,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '20/12 · v18';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '20/12 · v19';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -1977,6 +1983,7 @@ async function cambiarModoCaja(evento) {
   try {
     datos.modoCaja = await llamarApi('guardarModoCaja', { modo });
     periodoCargado = null;
+    mostrarSubvistaCaja(modo);
     mostrarAviso(modo === 'conteo' ? 'Modo conteo de caja activado' : 'Modo cierre de caja activado');
   } catch (e) {
     mostrarAviso('No se pudo cambiar: ' + e.message, true);
@@ -1990,7 +1997,7 @@ async function cambiarModoCaja(evento) {
 /* Cierre de caja (administración): ver los cierres o los conteos de efectivo */
 function mostrarSubvistaCaja(cual) {
   document.querySelectorAll('#selectorCaja [data-sub-caja]').forEach(b => b.classList.toggle('activa', b.dataset.subCaja === cual));
-  document.querySelectorAll('#vista-caja > .tarjeta, #vista-caja > div:not(#selectorCaja)').forEach(el => {
+  document.querySelectorAll('#vista-caja > .tarjeta, #vista-caja > div:not(#selectorCaja):not(.interruptor-modo)').forEach(el => {
     el.classList.toggle('sub-oculto', (el.id === 'tarjetaConteos') !== (cual === 'conteo'));
   });
 }
@@ -2021,7 +2028,8 @@ function dibujarConteos() {
 async function enviarConteo(evento) {
   evento.preventDefault();
   const form = evento.target;
-  const error = document.getElementById('errorConteo');
+  const tarjeta = form.closest('.tarjeta');
+  const error = tarjeta.querySelector('.error-conteo');
   error.classList.add('oculto');
   const monto = form.elements.monto.value;
   if (monto === '' || Number(monto) < 0) { error.textContent = 'Poné el efectivo contado (si no hay nada, 0).'; error.classList.remove('oculto'); return; }
@@ -2034,7 +2042,7 @@ async function enviarConteo(evento) {
     const r = await llamarApi('registrarConteo', { datos: { id, monto: Number(monto) } });
     guardarLocal('kiosco_conteo_pendiente', null);
     form.reset();
-    document.getElementById('ultimoConteo').textContent = r.yaRegistrado ? 'Ese conteo ya estaba registrado.'
+    tarjeta.querySelector('.ultimo-conteo').textContent = r.yaRegistrado ? 'Ese conteo ya estaba registrado.'
       : `Último conteo: ${pesos(r.monto)} a las ${r.hora}.`;
     mostrarAviso('Conteo registrado: ' + pesos(r.monto || monto));
     if (esAdmin()) cargarTodo();                       // se ve en Cierre de caja → Conteo y en Ventas
@@ -3206,7 +3214,7 @@ function cambiarVista(nombre) {
   document.body.classList.remove('menu-abierto');   // en el celular, elegir una sección cierra el menú
   window.scrollTo(0, 0);
   if (nombre === 'graficos' && esAdmin()) cargarGraficos();
-  if (nombre === 'caja') { if (esAdmin()) mostrarSubvistaCaja('cierre'); cargarResumenCaja(); }
+  if (nombre === 'caja') { if (esAdmin()) mostrarSubvistaCaja(modoConteo() ? 'conteo' : 'cierre'); cargarResumenCaja(); }
   if (nombre === 'accesos' && esAdmin()) cargarAccesos();
 }
 
@@ -3269,6 +3277,7 @@ function iniciar() {
   });
   document.getElementById('filtroVendedor').addEventListener('change', dibujarVentas);
   document.getElementById('formConteo').addEventListener('submit', enviarConteo);
+  document.getElementById('formConteoAdmin').addEventListener('submit', enviarConteo);
   document.getElementById('modoCajaSwitch').addEventListener('change', cambiarModoCaja);
   document.getElementById('selectorCaja').addEventListener('click', e => {
     const b = e.target.closest('[data-sub-caja]');
