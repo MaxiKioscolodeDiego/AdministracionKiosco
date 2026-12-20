@@ -254,6 +254,10 @@ window.addEventListener('load', function () {
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; }
   .chip button { border: 0; background: none; color: var(--rojo); cursor: pointer; font-size: 14px; padding: 0 4px; }
+  .sub-oculto { display: none !important; }
+  .selector-vista { display: flex; gap: 6px; margin-bottom: 16px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 5px; width: fit-content; max-width: 100%; }
+  .selector-vista button { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px; cursor: pointer; color: var(--suave); }
+  .selector-vista button.activa { background: var(--primario); color: #fff; }
   .indicadores-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .aviso-sin-revisar { display: block; width: 100%; text-align: left; cursor: pointer; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--radio);
     border: 1px solid #f6dc8f; border-left: 5px solid var(--amarillo); background: var(--amarillo-claro); font: inherit; color: inherit; }
@@ -682,11 +686,15 @@ window.addEventListener('load', function () {
 
   <!-- ═════════════ CAJA ═════════════ -->
   <section class="vista" id="vista-caja">
+    <div class="selector-vista" data-roles="admin" id="selectorCaja">
+      <button type="button" class="activa" data-sub-caja="cierre">💰 Cierre de caja</button>
+      <button type="button" data-sub-caja="conteo">💵 Conteo de efectivo</button>
+    </div>
     <div data-roles="admin" class="tarjeta oculto" id="tarjetaSinRevisar" style="border-color:#f6dc8f;border-left:5px solid var(--amarillo);background:var(--amarillo-claro)">
       <h2>Cierres sin revisar</h2>
       <div class="tabla-contenedor" id="tablaSinRevisar"></div>
     </div>
-    <div class="tarjeta" data-roles="admin">
+    <div class="tarjeta sub-oculto" data-roles="admin" id="tarjetaConteos">
       <h2>Conteos de efectivo</h2>
       <p class="nota" style="margin-top:-6px">Lo que registraron los empleados desde "Conteo de efectivo" en el mes elegido.</p>
       <div class="tabla-contenedor" id="tablaConteos"></div>
@@ -980,7 +988,7 @@ function datosVacios() {
 /* ══════════════════════════════════════════════════════════════
    CONFIGURACIÓN — pegá acá la URL /exec de Apps Script
    ══════════════════════════════════════════════════════════════ */
-const VERSION_APP = '20/12 · v13';   // se ve abajo en el menú: sirve para confirmar que está la última versión
+const VERSION_APP = '20/12 · v14';   // se ve abajo en el menú: sirve para confirmar que está la última versión
 // Nombre y logo POR DEFECTO. Si los cargás desde Administración → Accesos → Datos del negocio, mandan esos.
 const NOMBRE_NEGOCIO = 'Maxi Kiosco';
 const SUBTITULO_NEGOCIO = 'lo de Diego';
@@ -1919,6 +1927,14 @@ async function anularTicket(ticket) {
     mostrarAviso('No se pudo anular: ' + e.message, true);
     cargarVentasMes();
   }
+}
+
+/* Cierre de caja (administración): ver los cierres o los conteos de efectivo */
+function mostrarSubvistaCaja(cual) {
+  document.querySelectorAll('#selectorCaja [data-sub-caja]').forEach(b => b.classList.toggle('activa', b.dataset.subCaja === cual));
+  document.querySelectorAll('#vista-caja > .tarjeta, #vista-caja > div:not(#selectorCaja)').forEach(el => {
+    el.classList.toggle('sub-oculto', (el.id === 'tarjetaConteos') !== (cual === 'conteo'));
+  });
 }
 
 function dibujarConteos() {
@@ -3118,7 +3134,7 @@ function cambiarVista(nombre) {
   document.body.classList.remove('menu-abierto');   // en el celular, elegir una sección cierra el menú
   window.scrollTo(0, 0);
   if (nombre === 'graficos' && esAdmin()) cargarGraficos();
-  if (nombre === 'caja') cargarResumenCaja();
+  if (nombre === 'caja') { if (esAdmin()) mostrarSubvistaCaja('cierre'); cargarResumenCaja(); }
   if (nombre === 'accesos' && esAdmin()) cargarAccesos();
 }
 
@@ -3180,6 +3196,10 @@ function iniciar() {
   });
   document.getElementById('filtroVendedor').addEventListener('change', dibujarVentas);
   document.getElementById('formConteo').addEventListener('submit', enviarConteo);
+  document.getElementById('selectorCaja').addEventListener('click', e => {
+    const b = e.target.closest('[data-sub-caja]');
+    if (b) mostrarSubvistaCaja(b.dataset.subCaja);
+  });
   document.getElementById('buscarProducto').addEventListener('input', dibujarStock);
   document.getElementById('formProducto').elements.nombre.addEventListener('input', alEscribirProductoStock);
   document.getElementById('graficoPeriodo').addEventListener('change', cargarGraficos);
